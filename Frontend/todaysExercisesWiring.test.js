@@ -14,8 +14,8 @@ const dashboard = app.slice(start, app.indexOf("\nfunction ", start + 10)); // u
 
 test("the dashboard is given the student's practice, mastery and chapter progress, not a plan to edit", () => {
   // Breaks if: the card is fed nothing and so picks from an empty record every day.
-  assert.match(app, /<Dashboard p=\{p\} go=\{go\} practice=\{practice\} mastery=\{topicMastery\} chapterProgress=\{chapterProgressFor\}/);
-  assert.match(app, /function Dashboard\(\{ p, go, practice, mastery, chapterProgress,/);
+  assert.match(app, /<Dashboard p=\{p\} go=\{go\} askCoach=\{\(seed\) => \{ setCoachSeed\(seed\); go\("coach"\); \}\} practice=\{practice\} mastery=\{topicMastery\} chapterProgress=\{chapterProgressFor\}/);
+  assert.match(app, /function Dashboard\(\{ p, go, askCoach = \(\) => \{\}, practice, mastery, chapterProgress,/);
 });
 
 test("the dashboard has no add-a-task form any more", () => {

@@ -1451,7 +1451,10 @@ function WelcomeHeroCard({ userName, greeting, message, onStartPlan, onAskCoach,
 /* Wide purple "recommended lesson" banner shown on the Dashboard. `imageUrl` is an optional decorative
    background (a handwritten-formula illustration by default) — purely decorative, so it renders with
    an empty alt and is hidden from screen readers. */
-function RecommendedLessonCard({ title, subject, duration, description, xpNote, imageUrl, onStart, lang = "en" }) {
+/* When `locked` is true, this subject has no in-app practice yet (isPracticeLocked). Rather than send the
+   student to a dead-end "Coming soon" practice screen, the card says so plainly and routes them to the AI
+   coach (onAsk), which can teach the topic now. Practiceable subjects keep the normal "Start lesson" CTA. */
+function RecommendedLessonCard({ title, subject, duration, description, xpNote, imageUrl, onStart, onAsk, locked = false, lang = "en" }) {
   return (
     <div className="eai-lesson-card">
       {imageUrl && <img src={imageUrl} alt="" aria-hidden="true" className="eai-lesson-decor" />}
@@ -1461,10 +1464,12 @@ function RecommendedLessonCard({ title, subject, duration, description, xpNote, 
         <div className="min-w-0">
           <div className={`eai-lesson-label ${lang === "km" ? "eai-km" : ""}`}><Star size={16} /> {t(lang, "recommendedNextLesson")}</div>
           <h3 className="eai-lesson-title">{subject}: {title}</h3>
-          <p className={`eai-lesson-desc ${lang === "km" ? "eai-km" : ""}`}>{[duration && `${duration} ${t(lang, "lessonWord")}`, description, xpNote].filter(Boolean).join(" · ")}</p>
+          <p className={`eai-lesson-desc ${lang === "km" ? "eai-km" : ""}`}>
+            {locked ? t(lang, "practiceComingSoonCoach") : [duration && `${duration} ${t(lang, "lessonWord")}`, description, xpNote].filter(Boolean).join(" · ")}
+          </p>
         </div>
-        <button onClick={onStart} className={`eai-lesson-btn eai-focus w-full sm:w-auto ${lang === "km" ? "eai-km" : ""}`}>
-          {t(lang, "startLesson")} <ArrowRight size={16} className="eai-lesson-arrow" />
+        <button onClick={locked ? onAsk : onStart} className={`eai-lesson-btn eai-focus w-full sm:w-auto ${lang === "km" ? "eai-km" : ""}`}>
+          {locked ? <><Sparkles size={16} /> {t(lang, "askTheCoach")}</> : <>{t(lang, "startLesson")} <ArrowRight size={16} className="eai-lesson-arrow" /></>}
         </button>
       </div>
     </div>
@@ -2916,7 +2921,7 @@ function LevelStat({ p, xp, lang, stacked }) {
   );
 }
 
-function Dashboard({ p, go, practice, mastery, chapterProgress, bonusXp = 0, lang = "en" }) {
+function Dashboard({ p, go, askCoach = () => {}, practice, mastery, chapterProgress, bonusXp = 0, lang = "en" }) {
   const xp = p.xp + bonusXp;
   // "Today's exercises": Mathematics questions picked from the student's own progress (todaysExercises.js), chosen once a day.
   const subject = OPEN_PRACTICE_SUBJECTS.find((s) => fieldSubjects(p.field, p.foreignLanguage).includes(s)) ?? null;
@@ -2976,12 +2981,20 @@ function Dashboard({ p, go, practice, mastery, chapterProgress, bonusXp = 0, lan
         </div>
       </div>
 
-      {/* Recommended next lesson */}
-      <RecommendedLessonCard
-        subject={subjectLabel(p.recommendedLesson.subject, lang)} title={topicLabel(p.recommendedLesson.topic, lang)}
-        description={t(lang, "targetsWeakest")} xpNote={`+${localizeNum(XP_PER_CORRECT, lang)} ${t(lang, "xpPerCorrect")}`}
-        imageUrl="/decor/math-formulas.svg" onStart={() => go("practice")} lang={lang}
-      />
+      {/* Recommended next lesson. If the recommended subject has no practice yet (Physics/Chemistry/Biology
+          today), the card routes to the AI coach instead of a dead-end practice screen — see RecommendedLessonCard. */}
+      {(() => {
+        const recLocked = isPracticeLocked(p.recommendedLesson.subject);
+        return (
+          <RecommendedLessonCard
+            subject={subjectLabel(p.recommendedLesson.subject, lang)} title={topicLabel(p.recommendedLesson.topic, lang)}
+            description={t(lang, "targetsWeakest")} xpNote={`+${localizeNum(XP_PER_CORRECT, lang)} ${t(lang, "xpPerCorrect")}`}
+            imageUrl="/decor/math-formulas.svg" locked={recLocked} onStart={() => go("practice")}
+            onAsk={() => askCoach({ text: tf(lang, "coachSeedLocked", { subject: subjectLabel(p.recommendedLesson.subject, lang), topic: topicLabel(p.recommendedLesson.topic, lang) }), subject: p.recommendedLesson.subject })}
+            lang={lang}
+          />
+        );
+      })()}
 
       {/* Explore more */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -4276,11 +4289,14 @@ function DiagnosticResults({ reg, dark, topicMastery, onComplete, lang = "en" })
     const topics = SUBJECT_TOPICS[s] || [];
     const scores = topics.map((t) => topicMastery[s]?.[t]?.score).filter((x) => x != null);
     const m = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
-    return { s, m, level: masteryLevel(m) };
+    return { s, m, level: masteryLevel(m), locked: isPracticeLocked(s) };
   });
   const known = rows.filter((r) => r.m != null);
   const overall = known.length ? Math.round(known.reduce((a, b) => a + b.m, 0) / known.length) : null;
   const overallLevel = masteryLevel(overall);
+  // Subjects we just assessed but can't practise in-app yet (Physics/Chemistry/Biology today). We say so
+  // here and point to the AI coach, so the results don't imply a practice path that isn't there.
+  const lockedNames = rows.filter((r) => r.locked).map((r) => subjectLabel(r.s, lang));
 
   return (
     <div className={`eai-root ${dark ? "theme-dark" : "theme-light"} ${lang === "km" ? "eai-km-root" : ""}`} style={{ minHeight: "100vh" }}>
@@ -4299,7 +4315,10 @@ function DiagnosticResults({ reg, dark, topicMastery, onComplete, lang = "en" })
             <div className="space-y-3">
               {rows.map((r) => (
                 <div key={r.s} className="flex items-center gap-3">
-                  <span className="text-sm font-semibold w-32 truncate">{r.s}</span>
+                  <span className="text-sm font-semibold w-32 truncate flex items-center gap-1.5">
+                    {subjectLabel(r.s, lang)}
+                    {r.locked && <Lock size={11} className="eai-muted flex-shrink-0" aria-label={t(lang, "comingSoon")} />}
+                  </span>
                   <div className="flex-1 h-2.5 rounded-full eai-soft overflow-hidden">
                     <div className="h-full rounded-full" style={{ width: `${r.m ?? 0}%`, background: LEVEL_COLOR[r.level] }} />
                   </div>
@@ -4309,6 +4328,11 @@ function DiagnosticResults({ reg, dark, topicMastery, onComplete, lang = "en" })
               ))}
             </div>
             <p className={`text-xs eai-muted mt-4 leading-relaxed ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "examReadyMeans")}</p>
+            {lockedNames.length > 0 && (
+              <p className={`text-xs mt-2 leading-relaxed ${lang === "km" ? "eai-km" : ""}`} style={{ color: "var(--gold)" }}>
+                {tf(lang, "diagBridgeNote", { subjects: lockedNames.join(", ") })}
+              </p>
+            )}
           </div>
 
           <button onClick={onComplete} className={`eai-btn eai-glass eai-focus w-full mt-5 py-3 text-sm flex items-center justify-center gap-2 ${lang === "km" ? "eai-km" : ""}`}>
@@ -6558,7 +6582,7 @@ const COACH_MODE_IDS_HIGHSCHOOL = ["study", "exam", "major"];
 const NO_MESSAGES = [];
 const COACH_RAIL_KEY = "bondus_coach_rail"; // "0" once the student hides the side list on a wide screen
 
-function Coach({ p, lang = "en", userKey = null, onUpgrade = null }) {
+function Coach({ p, lang = "en", userKey = null, onUpgrade = null, initialSeed = null, onConsumeSeed = null }) {
   const isUni = p.educationLevel === "university";
   const availableModeIds = isUni ? COACH_MODE_IDS_UNIVERSITY : COACH_MODE_IDS_HIGHSCHOOL;
   // Saved chats (coachHistory.js): read once when the Coach opens, written back as they change. A chat belongs to one mode;
@@ -6566,7 +6590,9 @@ function Coach({ p, lang = "en", userKey = null, onUpgrade = null }) {
   const [saved] = useState(() => loadHistory(safeStorage(), userKey));
   const [chats, setChats] = useState(saved.chats);
   const [activeByMode, setActiveByMode] = useState(saved.active);
-  const [mode, setMode] = useState(() => reopenMode(saved, availableModeIds) ?? (isUni ? "university" : "study"));
+  // A seed (e.g. "ask the coach" from the dashboard for a subject that has no practice yet) opens the
+  // study coach with a question pre-filled; consumed once so it never re-applies on a later visit.
+  const [mode, setMode] = useState(() => (initialSeed && !isUni ? "study" : reopenMode(saved, availableModeIds) ?? (isUni ? "university" : "study")));
   const wide = useMediaQuery("(min-width: 1280px)");
   const [railOpen, setRailOpen] = useState(() => safeStorage()?.getItem(COACH_RAIL_KEY) !== "0");
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -6577,10 +6603,12 @@ function Coach({ p, lang = "en", userKey = null, onUpgrade = null }) {
     // in English doesn't silently hand back a Khmer paper. They can still switch it in the selector.
     language: lang === "km" ? "km" : "en",
   }));
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(() => initialSeed?.text || "");
   const [attachments, setAttachments] = useState([]);
   const [loadingId, setLoadingId] = useState(null); // the chat a reply is being written into (one at a time)
   const [uploading, setUploading] = useState(false);
+  // Clear the seed as soon as the Coach has taken it, so navigating back later starts from a blank box.
+  useEffect(() => { if (initialSeed) onConsumeSeed?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // A public deployment runs with ALLOW_WRITES=false, where /api/ingest is a 403.
   // Ask once, so the library upload is hidden rather than failing when tapped.
   // Photos are a query, not a write, and stay available either way.
@@ -7566,6 +7594,9 @@ const STRINGS = {
     heroMessage: "One small step today keeps the streak alive — here's what's next for you.",
     recommendedNextLesson: "Recommended next lesson", lessonWord: "lesson", xpPerCorrect: "XP per correct answer", startLesson: "Start lesson",
     toLevel: "XP to Level", targetsWeakest: "targets your weakest topic",
+    askTheCoach: "Ask the AI coach", practiceComingSoonCoach: "Practice for this subject is coming soon — your AI coach can help you with it now.",
+    coachSeedLocked: "I'm studying {subject} ({topic}) for the BAC II exam. Practice questions for this subject aren't in the app yet — can you teach me this topic and give me a few practice questions to try?",
+    diagBridgeNote: "Practice for {subjects} is coming soon. Until then, your AI coach can help you study these now.",
     exploreSharpen: "Sharpen your weak subjects", exploreBrowseMajors: "Browse majors & entrance prep", exploreStats: "Your full stats & analytics",
     exploreBrowsePast: "Official past exam papers by year",
     comingSoon: "Coming soon",
@@ -7823,6 +7854,9 @@ const STRINGS = {
     heroMessage: "ជំហានតូចមួយថ្ងៃនេះជួយរក្សានិន្នាការឲ្យបន្ត។ នេះជាអ្វីដែលបន្ទាប់សម្រាប់អ្នក។",
     recommendedNextLesson: "មេរៀនបន្ទាប់ដែលបានណែនាំ", lessonWord: "មេរៀន", xpPerCorrect: "XP ក្នុងមួយចម្លើយត្រឹមត្រូវ", startLesson: "ចាប់ផ្តើមមេរៀន",
     toLevel: "XP ទៅកម្រិត", targetsWeakest: "ផ្តោតលើប្រធានបទខ្សោយបំផុតរបស់អ្នក",
+    askTheCoach: "សួរគ្រូបង្វឹក AI", practiceComingSoonCoach: "ការអនុវត្តសម្រាប់មុខវិជ្ជានេះនឹងមកដល់ឆាប់ៗ — គ្រូបង្វឹក AI របស់អ្នកអាចជួយអ្នកបានឥឡូវនេះ។",
+    coachSeedLocked: "ខ្ញុំកំពុងសិក្សា {subject} ({topic}) សម្រាប់ការប្រឡងបាក់ឌុប។ សំណួរអនុវត្តសម្រាប់មុខវិជ្ជានេះមិនទាន់មាននៅក្នុងកម្មវិធីនៅឡើយ — តើអ្នកអាចបង្រៀនខ្ញុំអំពីប្រធានបទនេះ និងផ្តល់សំណួរអនុវត្តពីរបីដើម្បីសាកល្បងបានទេ?",
+    diagBridgeNote: "ការអនុវត្តសម្រាប់ {subjects} នឹងមកដល់ឆាប់ៗ។ មុនពេលនោះ គ្រូបង្វឹក AI របស់អ្នកអាចជួយអ្នកសិក្សាមុខវិជ្ជាទាំងនេះបានឥឡូវនេះ។",
     exploreSharpen: "ពង្រឹងមុខវិជ្ជាខ្សោយរបស់អ្នក", exploreBrowseMajors: "រកមើលជំនាញ និងការត្រៀមប្រឡងចូល", exploreStats: "ស្ថិតិ និងការវិភាគពេញលេញរបស់អ្នក",
     exploreBrowsePast: "ក្រដាសប្រឡងផ្លូវការតាមឆ្នាំ",
     comingSoon: "មកដល់ឆាប់ៗនេះ",
@@ -8104,6 +8138,7 @@ export default function App() {
   const [practice, setPractice] = useState(saved?.practice ?? {}); // { [exId]: { status, result, at, subject, topic, xpAwarded } }
   const [uniPractice, setUniPractice] = useState(saved?.uniPractice ?? {}); // same shape as practice, university-track quiz attempts (exercise ids prefixed "uni:" so they never collide with practice's ids)
   const [uniPracticeTarget, setUniPracticeTarget] = useState(null); // course id to deep-link straight into when the Hub links to a specific course — consumed once by UniversityPractice
+  const [coachSeed, setCoachSeed] = useState(null); // { text, subject } to open the coach with a question pre-filled (e.g. a locked subject's "Ask the AI coach") — consumed once by Coach
   const [plan, setPlan] = useState(saved?.plan ?? []);
   const [bonusXp, setBonusXp] = useState(saved?.bonusXp ?? 0);
   const [chapterQuiz, setChapterQuiz] = useState(saved?.chapterQuiz ?? {}); // browser-only: Master Quiz results { [subject]: { [chapterKey]: result } } (chapterProgress.js)
@@ -8772,7 +8807,7 @@ export default function App() {
   // On a phone the same items go in a bottom bar (the main pages) and a More sheet (the rest); see mobileNav.js.
   const mobileNav = splitMobileNav(navItems);
   const view = {
-    dashboard: <Dashboard p={p} go={go} practice={practice} mastery={topicMastery} chapterProgress={chapterProgressFor} bonusXp={bonusXp} lang={lang} />,
+    dashboard: <Dashboard p={p} go={go} askCoach={(seed) => { setCoachSeed(seed); go("coach"); }} practice={practice} mastery={topicMastery} chapterProgress={chapterProgressFor} bonusXp={bonusXp} lang={lang} />,
     browse: <Browse p={p} lang={lang} exam={exam} tr={tr} paperGate={paperGate} onGoPractice={() => go("practice")} />,
     schoolReport: <SchoolReportPage report={exam.report()} lang={lang} tr={tr} onLoadSample={exam.loadSample} onClearSample={exam.clearSample} />,
     practice: <Practice p={p} practice={practice} onAnswer={handleAnswer} onOpen={handleOpen} lang={lang} chapterProgress={chapterProgressFor} mastery={topicMastery} onSubmitQuiz={submitChapterQuiz}
@@ -8790,7 +8825,7 @@ export default function App() {
       initials={initials} onUploadPhoto={handleUploadPhoto} onRemovePhoto={handleRemovePhoto}
       onSaveDetails={handleSaveDetails} onChangePassword={handleChangePassword}
       onRequestResetCode={handleRequestResetCode} onConfirmResetCode={handleConfirmResetCode} />,
-    coach: <Coach p={p} lang={lang} userKey={userKeyOf(profile)} onUpgrade={() => go("super")} />,
+    coach: <Coach p={p} lang={lang} userKey={userKeyOf(profile)} onUpgrade={() => go("super")} initialSeed={coachSeed} onConsumeSeed={() => setCoachSeed(null)} />,
     progress: isUniProfile ? <UniversityProgress p={p} lang={lang} leaderboard={leaderboard} /> : <Progress p={p} practice={practice} bonusXp={bonusXp} lang={lang} weeklyStudyHours={weeklyStudyHours} leaderboard={leaderboard} />,
     universityHub: <UniversityHub p={p} go={go} onPracticeCourse={(courseId) => { setUniPracticeTarget(courseId); go("uniPractice"); }} lang={lang} />,
     explore: <UniversityExplore p={p} go={go} lang={lang} />,
