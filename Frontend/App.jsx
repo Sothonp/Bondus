@@ -1095,19 +1095,20 @@ ${riderKeyframesCss("eai-rider-go")}
   .eai-rider{ transform:${STAND_TRANSFORM}; }
 }
 
-/* ── Landing page (Welcome): flat white, Duolingo-style ──────────────────────────────────────────
+/* ── Landing page (Welcome): the app's own navy/indigo brand, not a generic blue template ─────────
    Scoped to .eai-lp, so every other screen keeps the app's indigo theme. Rather than restyle each
    piece, .eai-lp re-points the colour tokens: what Welcome shares with other screens (the language
    toggle, the speech bubble, focus rings) picks the landing palette up by itself. The page is a plain
-   solid colour — no gradient, no corner glows. The blue is a rich #1D4ED8 with a darker #1E40AF
-   underside (white on it is 6.7:1, so the button labels pass WCAG AA); the neutrals are #111827
-   (headline), #6B7280 (subtitle) and #E5E5E5 (borders). --lp-link is the blue used for text ("BONDUS",
-   the secondary button). On the near-black dark page that deep blue would sink into the background (text
-   2.9:1), so dark mode keeps a brighter fill (#2563EB over #1D4ED8) and lifts the text blue to #3B82F6. */
-.eai-root.eai-lp{ --primary:#1D4ED8; --primary-deep:#1E40AF; --lp-link:#1D4ED8; --shadow:none; }
+   solid colour — no gradient, no corner glows. --primary/--lp-link in light mode reuse the app's own
+   brand indigo #403FB0 directly (white on it is 8.22:1); the neutrals are #1A1B3A (headline), #4F5069
+   (subtitle, 7.82:1 on white) and #E7E6EF (borders). --lp-link is also the colour used for text ("BONDUS",
+   the secondary button). #403FB0 text would sink into the near-black dark background (2.3:1), so dark
+   mode keeps a brighter indigo fill for buttons (#4747D1 over a #2C2CAF underside, white on it is 6.80:1)
+   and lifts link/text use to the app's own dark-mode primary, #8a89f5 (6.39:1 on the dark background). */
+.eai-root.eai-lp{ --primary:#403FB0; --primary-deep:#32328A; --lp-link:#403FB0; --shadow:none; }
 .eai-root.eai-lp.theme-light{
-  --bg:#FFFFFF; --card:#FFFFFF; --ink:#111827; --muted:#6B7280; --line:#E5E5E5;
-  --glass-bg:#FFFFFF; --glass-line:#E5E5E5; --glass-shadow:none; --lp-hover:#F7F7F7;
+  --bg:#FFFFFF; --card:#FFFFFF; --ink:#1A1B3A; --muted:#4F5069; --line:#E7E6EF;
+  --glass-bg:#FFFFFF; --glass-line:#E7E6EF; --glass-shadow:none; --lp-hover:#F2F1F7;
   --hero-cloud-1:#DBE8FA; --hero-cloud-2:#E6EEF8; --hero-cloud-3:#D2E2F6;
   --hero-phone:#1D4ED8; --hero-phone-edge:#1E3A8A; --hero-screen-a:#F7FAFF; --hero-screen-b:#DCE9FA;
   --hero-park:#BFDBFE; --hero-block:#93C5FD; --hero-runway:#CBD5E1; --hero-runway-line:#FFFFFF;
@@ -1117,7 +1118,7 @@ ${riderKeyframesCss("eai-rider-go")}
   --hero-ground:rgba(15,23,42,.16);
 }
 .eai-root.eai-lp.theme-dark{
-  --primary:#2563EB; --primary-deep:#1D4ED8; --lp-hover:var(--card); --lp-link:#3B82F6;
+  --primary:#4747D1; --primary-deep:#2C2CAF; --lp-hover:var(--card); --lp-link:#8a89f5;
   --hero-cloud-1:#1A2348; --hero-cloud-2:#212B55; --hero-cloud-3:#172042;
   --hero-phone:#2563EB; --hero-phone-edge:#1E3A8A; --hero-screen-a:#1F2B55; --hero-screen-b:#2A3A72;
   --hero-park:#34478A; --hero-block:#4B5F9E; --hero-runway:#475569; --hero-runway-line:#E2E8F0;
@@ -2301,10 +2302,10 @@ function Welcome({ dark, setDark, lang, setLang, onLogin, onCreate }) {
 
             {/* Buttons — stacked, full width up to 420px. Styles live in the .eai-lp-btn rules in STYLES. */}
             <div className="mt-auto flex w-full max-w-[420px] flex-col gap-3 self-center pt-6 lg:mt-10 lg:pt-0">
-              <button onClick={onCreate} className={`eai-lp-btn eai-lp-btn-secondary eai-focus ${km ? "eai-km" : ""}`}>
+              <button onClick={onCreate} className={`eai-lp-btn eai-lp-btn-primary eai-focus ${km ? "eai-km" : ""}`}>
                 {createLabel}
               </button>
-              <button onClick={onLogin} className={`eai-lp-btn eai-lp-btn-primary eai-focus ${km ? "eai-km" : ""}`}>
+              <button onClick={onLogin} className={`eai-lp-btn eai-lp-btn-secondary eai-focus ${km ? "eai-km" : ""}`}>
                 {loginLabel}
               </button>
             </div>

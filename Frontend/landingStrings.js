@@ -8,6 +8,7 @@ export const LANDING_STRINGS = {
   en: {
     // nav + hero extras
     navFeatures: "Features", navHow: "How it works", navFaq: "FAQ", navLogin: "Log in", navLabel: "Page sections", navHome: "BONDUS home",
+    navMenu: "Open menu", navClose: "Close menu",
     scrollCue: "Scroll to explore",
 
     // interactive preview
@@ -77,6 +78,7 @@ export const LANDING_STRINGS = {
   },
   km: {
     navFeatures: "លក្ខណៈពិសេស", navHow: "របៀបប្រើ", navFaq: "សំណួរញឹកញាប់", navLogin: "ចូលគណនី", navLabel: "ផ្នែកនៃទំព័រ", navHome: "ទំព័រដើម BONDUS",
+    navMenu: "បើកម៉ឺនុយ", navClose: "បិទម៉ឺនុយ",
     scrollCue: "រមូរចុះក្រោមដើម្បីស្វែងយល់",
 
     previewTitle: "មើល BONDUS ដំណើរការ",
