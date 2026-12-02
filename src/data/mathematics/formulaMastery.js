@@ -17,10 +17,11 @@ import { chapterOf } from "./chapters.js";
    rule as formulaDrills.js: new questions only ever go at the end of FORMULA_MASTERY, never inserted
    earlier, and an existing item here is never reordered or retagged in a way that moves its position.
 
-   Pilot coverage for this first pass: Mathematics Foundations only (the quadratic vertex formula and
-   the angle-sum formulas). More chapters are a straightforward continuation of the same pattern, not
-   a new mechanism -- deliberately scoped narrow here so every question could be checked by hand rather
-   than mass-produced. */
+   Pilot coverage so far: Mathematics Foundations (the quadratic vertex formula and the angle-sum
+   formulas), 4.1 Function Study & Graphs (rational-function asymptotes, their centre of symmetry, and
+   the even/odd parity test), and 4.2 Exponential Functions (the derivative of e^(u(x)), solving
+   e^(u(x)) = k, and continuous compounding). More chapters are a straightforward continuation of the
+   same pattern, not a new mechanism -- each one checked by hand rather than mass-produced. */
 
 const tag = (kind, list) => list.map((e) => ({ ...e, kind }));
 
@@ -99,6 +100,117 @@ const FOUNDATIONS_MASTERY = drill(...chapterOf("Mathematics Foundations"), [
   ]),
 ]);
 
+const EXP_DERIV = { topic: "Derivative of e^(u(x))", topicKm: "ដេរីវេនៃ e^(u(x))" };
+const EXP_EQN = { topic: "Solving e^(u(x)) = k", topicKm: "ដោះស្រាយ e^(u(x)) = k" };
+const COMPOUND = { topic: "Continuous compounding (A = P·e^(rt))", topicKm: "ការប្រាក់សមាសជាប់ជានិច្ច (A = P·e^(rt))" };
+
+const EXPONENTIAL_MASTERY = drill(...chapterOf("4.2 Exponential Functions"), [
+  ...tag("recognition", [
+    { ...EXP_DERIV, difficulty: "Easy",
+      prompt: "What is the derivative of e^(u(x))?", promptKm: "តើដេរីវេនៃ e^(u(x)) ជាអ្វី?",
+      options: ["u′(x)·e^(u(x))", "e^(u′(x))", "u(x)·e^(u(x))", "e^(u(x)) ÷ u′(x)"], answer: "u′(x)·e^(u(x))",
+      explanation: "The exponential carries its own exponent unchanged, multiplied by the derivative of that exponent.", explanationKm: "អិចស្ប៉ូណង់ស្យែលរក្សានិទស្សន្តដដែលមិនប្តូរ គុណនឹងដេរីវេនៃនិទស្សន្តនោះ។",
+      formula: "(e^u)′ = u′·e^u", formulaKm: "(e^u)′ = u′·e^u" },
+    { ...EXP_EQN, difficulty: "Easy",
+      prompt: "The equation e^(u(x)) = k (k > 0) is equivalent to:", promptKm: "សមីការ e^(u(x)) = k (k > 0) សមមូលនឹង៖",
+      options: ["u(x) = ln k", "u(x) = k", "x = ln k", "u(x) = eᵏ"], answer: "u(x) = ln k",
+      explanation: "Taking ln of both sides undoes the exponential, since ln(e^m) = m.", explanationKm: "ការយក ln អង្គទាំងពីរលុបចោលអិចស្ប៉ូណង់ស្យែល ព្រោះ ln(e^m) = m។",
+      formula: "e^(u(x)) = k (k > 0)  ⇔  u(x) = ln k", formulaKm: "e^(u(x)) = k (k > 0)  ⇔  u(x) = ln k" },
+    { ...COMPOUND, difficulty: "Easy",
+      prompt: "In A = P·e^(rt), solving for t gives:", promptKm: "ក្នុង A = P·e^(rt) ញែករក t ផ្តល់៖",
+      options: ["t = ln(A/P) ÷ r", "t = (A/P) ÷ r", "t = ln(A − P) ÷ r", "t = r ÷ ln(A/P)"], answer: "t = ln(A/P) ÷ r",
+      explanation: "Divide by P, then take ln: A/P = e^(rt) ⇒ ln(A/P) = rt ⇒ t = ln(A/P)/r.", explanationKm: "ចែកនឹង P រួចយក ln៖ A/P = e^(rt) ⇒ ln(A/P) = rt ⇒ t = ln(A/P)/r។",
+      formula: "A = P·e^(rt)", formulaKm: "A = P·e^(rt)" },
+  ]),
+  ...tag("application", [
+    { ...EXP_DERIV, difficulty: "Medium",
+      prompt: "If f(x) = e^(x² − 1), what is f′(2)?", promptKm: "ប្រសិនបើ f(x) = e^(x² − 1) តើ f′(2) ស្មើប៉ុន្មាន?",
+      options: ["4e³", "2e³", "4e⁴", "e⁴"], answer: "4e³",
+      explanation: "u(x) = x² − 1 so u′(x) = 2x. f′(2) = u′(2)·e^(u(2)) = 4·e³.", explanationKm: "u(x) = x² − 1 ដូច្នេះ u′(x) = 2x។ f′(2) = u′(2)·e^(u(2)) = 4·e³។",
+      formula: "(e^u)′ = u′·e^u", formulaKm: "(e^u)′ = u′·e^u" },
+    { ...EXP_DERIV, difficulty: "Easy",
+      prompt: "If f(x) = e^(3x + 2), what is f′(0)?", promptKm: "ប្រសិនបើ f(x) = e^(3x + 2) តើ f′(0) ស្មើប៉ុន្មាន?",
+      options: ["3e²", "e²", "3e", "6e²"], answer: "3e²",
+      explanation: "u(x) = 3x + 2 so u′(x) = 3. f′(0) = u′(0)·e^(u(0)) = 3·e².", explanationKm: "u(x) = 3x + 2 ដូច្នេះ u′(x) = 3។ f′(0) = u′(0)·e^(u(0)) = 3·e²។",
+      formula: "(e^u)′ = u′·e^u", formulaKm: "(e^u)′ = u′·e^u" },
+    { ...EXP_EQN, difficulty: "Medium",
+      prompt: "Solve e^(2x + 1) = 5.", promptKm: "ដោះស្រាយ e^(2x + 1) = 5។",
+      options: ["x = (ln 5 − 1)/2", "x = (ln 5 + 1)/2", "x = ln 5 − 1", "x = (ln 10)/2"], answer: "x = (ln 5 − 1)/2",
+      explanation: "2x + 1 = ln 5, so x = (ln 5 − 1)/2.", explanationKm: "2x + 1 = ln 5 ដូច្នេះ x = (ln 5 − 1)/2។",
+      formula: "e^(u(x)) = k (k > 0)  ⇔  u(x) = ln k", formulaKm: "e^(u(x)) = k (k > 0)  ⇔  u(x) = ln k" },
+    { ...EXP_EQN, difficulty: "Medium",
+      prompt: "Solve e^(3 − x) = 4.", promptKm: "ដោះស្រាយ e^(3 − x) = 4។",
+      options: ["x = 3 − ln 4", "x = ln 4 − 3", "x = 3 + ln 4", "x = ln(4) · 3"], answer: "x = 3 − ln 4",
+      explanation: "3 − x = ln 4, so x = 3 − ln 4.", explanationKm: "3 − x = ln 4 ដូច្នេះ x = 3 − ln 4។",
+      formula: "e^(u(x)) = k (k > 0)  ⇔  u(x) = ln k", formulaKm: "e^(u(x)) = k (k > 0)  ⇔  u(x) = ln k" },
+    { ...COMPOUND, difficulty: "Medium",
+      prompt: "500 grows under A = P·e^(rt) with r = 0.04 to A = 700. Find t (to 1 decimal).", promptKm: "ទឹកប្រាក់ 500 កើនតាម A = P·e^(rt) ជាមួយ r = 0.04 ដល់ A = 700។ រក t (ទសភាគ 1 ខ្ទង់)។",
+      options: ["8.4", "7.0", "5.6", "9.1"], answer: "8.4",
+      explanation: "t = ln(700/500)/0.04 = ln(1.4)/0.04 ≈ 8.4.", explanationKm: "t = ln(700/500)/0.04 = ln(1.4)/0.04 ≈ 8.4។",
+      formula: "A = P·e^(rt)", formulaKm: "A = P·e^(rt)" },
+    { ...COMPOUND, difficulty: "Medium",
+      prompt: "2000 grows under A = P·e^(rt) over t = 5 to A = 2500. Find r (to 3 decimals).", promptKm: "ទឹកប្រាក់ 2000 កើនតាម A = P·e^(rt) ក្នុង t = 5 ដល់ A = 2500។ រក r (ទសភាគ 3 ខ្ទង់)។",
+      options: ["0.045", "0.050", "0.223", "0.025"], answer: "0.045",
+      explanation: "r = ln(2500/2000)/5 = ln(1.25)/5 ≈ 0.045.", explanationKm: "r = ln(2500/2000)/5 = ln(1.25)/5 ≈ 0.045។",
+      formula: "A = P·e^(rt)", formulaKm: "A = P·e^(rt)" },
+  ]),
+  ...tag("missingVariable", [
+    { ...EXP_DERIV, difficulty: "Medium",
+      prompt: "f(x) = e^(kx) has f′(0) = 5. What is k?", promptKm: "f(x) = e^(kx) មាន f′(0) = 5។ តើ k ស្មើប៉ុន្មាន?",
+      options: ["5", "e⁵", "ln 5", "1/5"], answer: "5",
+      explanation: "f′(x) = k·e^(kx), so f′(0) = k·e⁰ = k. Hence k = 5.", explanationKm: "f′(x) = k·e^(kx) ដូច្នេះ f′(0) = k·e⁰ = k។ ដូច្នេះ k = 5។",
+      formula: "(e^u)′ = u′·e^u", formulaKm: "(e^u)′ = u′·e^u" },
+    { ...EXP_DERIV, difficulty: "Medium",
+      prompt: "f(x) = e^(x + b) has f′(0) = e³. What is b?", promptKm: "f(x) = e^(x + b) មាន f′(0) = e³។ តើ b ស្មើប៉ុន្មាន?",
+      options: ["3", "e³", "1/3", "−3"], answer: "3",
+      explanation: "f′(x) = 1·e^(x + b), so f′(0) = e^b. Setting e^b = e³ gives b = 3.", explanationKm: "f′(x) = 1·e^(x + b) ដូច្នេះ f′(0) = e^b។ កំណត់ e^b = e³ ផ្តល់ b = 3។",
+      formula: "(e^u)′ = u′·e^u", formulaKm: "(e^u)′ = u′·e^u" },
+    { ...EXP_EQN, difficulty: "Medium",
+      prompt: "e^(x + c) = 10 has solution x = ln 10 − 2. What is c?", promptKm: "e^(x + c) = 10 មានចម្លើយ x = ln 10 − 2។ តើ c ស្មើប៉ុន្មាន?",
+      options: ["2", "−2", "10", "ln 2"], answer: "2",
+      explanation: "x + c = ln 10, and x = ln 10 − 2, so c = 2.", explanationKm: "x + c = ln 10 ហើយ x = ln 10 − 2 ដូច្នេះ c = 2។",
+      formula: "e^(u(x)) = k (k > 0)  ⇔  u(x) = ln k", formulaKm: "e^(u(x)) = k (k > 0)  ⇔  u(x) = ln k" },
+    { ...EXP_EQN, difficulty: "Medium",
+      prompt: "e^(mx) = 7 has solution x = (ln 7)/3. What is m?", promptKm: "e^(mx) = 7 មានចម្លើយ x = (ln 7)/3។ តើ m ស្មើប៉ុន្មាន?",
+      options: ["3", "1/3", "7", "ln 3"], answer: "3",
+      explanation: "mx = ln 7, and x = (ln 7)/3, so m = 3.", explanationKm: "mx = ln 7 ហើយ x = (ln 7)/3 ដូច្នេះ m = 3។",
+      formula: "e^(u(x)) = k (k > 0)  ⇔  u(x) = ln k", formulaKm: "e^(u(x)) = k (k > 0)  ⇔  u(x) = ln k" },
+    { ...COMPOUND, difficulty: "Medium",
+      prompt: "Under A = P·e^(rt), money doubles in 10 years. Using ln 2 ≈ 0.693, find r (to 3 decimals).", promptKm: "តាម A = P·e^(rt) ប្រាក់កើនទ្វេដងក្នុង 10 ឆ្នាំ។ ដោយប្រើ ln 2 ≈ 0.693 រក r (ទសភាគ 3 ខ្ទង់)។",
+      options: ["0.069", "0.139", "0.693", "0.035"], answer: "0.069",
+      explanation: "A = 2P, so ln 2 = 10r, giving r = 0.693/10 ≈ 0.069.", explanationKm: "A = 2P ដូច្នេះ ln 2 = 10r ផ្តល់ r = 0.693/10 ≈ 0.069។",
+      formula: "A = P·e^(rt)", formulaKm: "A = P·e^(rt)" },
+    { ...COMPOUND, difficulty: "Medium",
+      prompt: "Under A = P·e^(rt) with r = 0.05, t = 20, and A = 1000, find P (to 2 decimals, e ≈ 2.71828).", promptKm: "តាម A = P·e^(rt) ជាមួយ r = 0.05, t = 20 និង A = 1000 រក P (ទសភាគ 2 ខ្ទង់, e ≈ 2.71828)។",
+      options: ["367.88", "272.00", "500.00", "1000.00"], answer: "367.88",
+      explanation: "rt = 1, so A = P·e¹. Hence P = 1000/e ≈ 367.88.", explanationKm: "rt = 1 ដូច្នេះ A = P·e¹។ ដូច្នេះ P = 1000/e ≈ 367.88។",
+      formula: "A = P·e^(rt)", formulaKm: "A = P·e^(rt)" },
+  ]),
+  ...tag("tricky", [
+    { ...EXP_EQN, difficulty: "Hard",
+      prompt: "Solve e^(x² + 1) = −3.", promptKm: "ដោះស្រាយ e^(x² + 1) = −3។",
+      options: ["No real solution", "x = ln(−3) − 1", "x = ±√(ln 3 − 1)", "x = −ln 3 − 1"], answer: "No real solution",
+      explanation: "e^(anything) is always strictly positive, so it can never equal a negative number -- the exponent's form doesn't matter.", explanationKm: "e^(អ្វីក៏ដោយ) តែងតែវិជ្ជមានដាច់ខាត ដូច្នេះវាមិនអាចស្មើចំនួនអវិជ្ជមានបានទេ -- រាងនៃនិទស្សន្តមិនសំខាន់ទេ។",
+      formula: "e^u > 0 for every real u", formulaKm: "e^u > 0 ចំពោះគ្រប់ u ពិត" },
+    { ...EXP_DERIV, difficulty: "Hard",
+      prompt: "A student says the derivative of e^(x²) is just e^(x²). What did they forget?", promptKm: "សិស្សម្នាក់ថាដេរីវេនៃ e^(x²) គឺគ្រាន់តែ e^(x²)។ តើគាត់ភ្លេចអ្វី?",
+      options: ["To multiply by 2x, the derivative of x²", "To divide by 2x", "To add 1 to the exponent", "Nothing -- that answer is correct"], answer: "To multiply by 2x, the derivative of x²",
+      explanation: "The chain rule (e^u)′ = u′·e^u always needs the extra factor u′. Here u = x² and u′ = 2x, so the correct derivative is 2x·e^(x²).", explanationKm: "វិធានខ្សែសង្វាក់ (e^u)′ = u′·e^u ត្រូវការកត្តាបន្ថែម u′ ជានិច្ច។ ទីនេះ u = x² និង u′ = 2x ដូច្នេះដេរីវេត្រឹមត្រូវគឺ 2x·e^(x²)។",
+      formula: "(e^u)′ = u′·e^u", formulaKm: "(e^u)′ = u′·e^u" },
+    { ...COMPOUND, difficulty: "Medium",
+      prompt: "P = 400, r = 0.03, t = 10, and the investor is 45 years old. Using A = P·e^(rt), what is A (to 2 decimals)?", promptKm: "P = 400, r = 0.03, t = 10 ហើយវិនិយោគិនមានអាយុ 45 ឆ្នាំ។ ដោយប្រើ A = P·e^(rt) តើ A ស្មើប៉ុន្មាន (ទសភាគ 2 ខ្ទង់)?",
+      options: ["539.94", "412.00", "520.00", "403.00"], answer: "539.94",
+      explanation: "The investor's age isn't needed -- A = P·e^(rt) only depends on P, r, and t: A = 400·e^(0.3) ≈ 539.94.", explanationKm: "អាយុវិនិយោគិនមិនត្រូវការប្រើទេ -- A = P·e^(rt) អាស្រ័យតែលើ P, r និង t៖ A = 400·e^(0.3) ≈ 539.94។",
+      formula: "A = P·e^(rt)", formulaKm: "A = P·e^(rt)" },
+    { ...COMPOUND, difficulty: "Medium",
+      prompt: "In A = P·e^(rt), r is negative (decay). As t → +∞, what happens to A?", promptKm: "ក្នុង A = P·e^(rt), r អវិជ្ជមាន (ការថយ)។ កាលណា t → +∞ តើ A ទៅជាយ៉ាងណា?",
+      options: ["A → 0", "A → +∞", "A stays constant", "A → P"], answer: "A → 0",
+      explanation: "With r < 0, rt → −∞ as t → +∞, so e^(rt) → 0 and A = P·e^(rt) → 0: the amount decays toward (but never reaches) 0.", explanationKm: "ជាមួយ r < 0 នោះ rt → −∞ កាលណា t → +∞ ដូច្នេះ e^(rt) → 0 និង A = P·e^(rt) → 0៖ ចំនួនថយទៅរក (ប៉ុន្តែមិនដល់) 0។",
+      formula: "r < 0  ⇒  e^(rt) → 0 as t → +∞", formulaKm: "r < 0  ⇒  e^(rt) → 0 កាលណា t → +∞" },
+  ]),
+]);
+
 export const FORMULA_MASTERY = [
   ...FOUNDATIONS_MASTERY,
+  ...EXPONENTIAL_MASTERY,
 ];
