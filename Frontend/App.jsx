@@ -8345,8 +8345,16 @@ export default function App() {
     return starterQuestions({ pool: subjects.flatMap((subject) => getExercises(subject, "en")).filter(isWarmupQuestion), seed });
   }, [warmupEligible, warmupUserKey, warmupToday, profile?.field, profile?.foreignLanguage]);
   // How the flame stood when the day's warm-up began: the first answer already counts as studying, so the live flame
-  // moves under the screen, which keeps showing the dormant one until the last answer.
-  const warmupBefore = useMemo(() => ({ flame, streak: liveStreak }), [warmupUserKey, warmupToday]); // eslint-disable-line react-hooks/exhaustive-deps
+  // moves under the screen, which keeps showing the dormant one until the last answer. Deliberately NOT re-keyed on
+  // every change to flame/liveStreak (that would defeat the freeze and flip the flame mid-gate) -- but it must still
+  // pick up the server's real numbers the moment they arrive. Before GET /me/summary resolves, flame/liveStreak fall
+  // back to the browser-only estimate (often "cold"/0, especially on a device with no local answer history), and
+  // warmupToday's string value usually does not change when summary finishes loading (same calendar day, just now
+  // confirmed by the server instead of guessed from the client clock) -- so without `hasSummary` here, a student
+  // returning after a gap could see the warm-up's "Day N" reset to 1 even when the server's real streak is still
+  // alive and dormant, because the snapshot was taken from the pre-load placeholder and never refreshed.
+  const hasSummary = Boolean(summary);
+  const warmupBefore = useMemo(() => ({ flame, streak: liveStreak }), [warmupUserKey, warmupToday, hasSummary]); // eslint-disable-line react-hooks/exhaustive-deps
   const warmupSaved = useMemo(() => (warmupUserKey ? loadWarmup(safeStorage(), warmupUserKey, warmupToday) : null), [warmupUserKey, warmupToday]);
   const warmupNow = warmupMem && warmupMem.userKey === warmupUserKey && warmupMem.state.day === warmupToday ? warmupMem.state : warmupSaved;
   const warmupGate = needsWarmup({
