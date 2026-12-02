@@ -17,10 +17,10 @@ import { chapterOf } from "./chapters.js";
    rule as formulaDrills.js: new questions only ever go at the end of FORMULA_MASTERY, never inserted
    earlier, and an existing item here is never reordered or retagged in a way that moves its position.
 
-   Pilot coverage for this first pass: Mathematics Foundations only (the quadratic vertex formula and
-   the angle-sum formulas). More chapters are a straightforward continuation of the same pattern, not
-   a new mechanism -- deliberately scoped narrow here so every question could be checked by hand rather
-   than mass-produced. */
+   Pilot coverage so far: Mathematics Foundations (the quadratic vertex formula and the angle-sum
+   formulas) and 4.1 Function Study & Graphs (rational-function asymptotes, their centre of symmetry,
+   and the even/odd parity test). More chapters are a straightforward continuation of the same pattern,
+   not a new mechanism -- each one checked by hand rather than mass-produced. */
 
 const tag = (kind, list) => list.map((e) => ({ ...e, kind }));
 
@@ -99,6 +99,117 @@ const FOUNDATIONS_MASTERY = drill(...chapterOf("Mathematics Foundations"), [
   ]),
 ]);
 
+const ASYMP_FORM = { topic: "Rational function asymptotes", topicKm: "អាស៊ីមតូតអនុគមន៍សនិទាន" };
+const SYM_TEST = { topic: "Centre of symmetry (rational functions)", topicKm: "ផ្ចិតឆ្លុះ (អនុគមន៍សនិទាន)" };
+const PARITY = { topic: "Even/odd functions (parity)", topicKm: "អនុគមន៍គូ/អនុគមន៍សេស (ភាពគូសេស)" };
+
+const FUNCTION_STUDY_MASTERY = drill(...chapterOf("4.1 Function Study & Graphs"), [
+  ...tag("recognition", [
+    { ...ASYMP_FORM, difficulty: "Easy",
+      prompt: "For y = (ax + b)/(cx + d) with c ≠ 0, the horizontal asymptote is:", promptKm: "ចំពោះ y = (ax + b)/(cx + d) ដែល c ≠ 0 តើអាស៊ីមតូតដេកជាអ្វី?",
+      options: ["y = a/c", "y = b/d", "x = −d/c", "y = a/d"], answer: "y = a/c",
+      explanation: "As x → ±∞ the function behaves like ax/cx = a/c, so y = a/c is the horizontal asymptote.", explanationKm: "កាលណា x → ±∞ អនុគមន៍ប្រព្រឹត្តដូច ax/cx = a/c ដូច្នេះ y = a/c ជាអាស៊ីមតូតដេក។",
+      formula: "y = (ax + b)/(cx + d):  HA y = a/c,  VA x = −d/c", formulaKm: "y = (ax + b)/(cx + d)៖  អាស៊ីមតូតដេក y = a/c,  អាស៊ីមតូតឈរ x = −d/c" },
+    { ...SYM_TEST, difficulty: "Easy",
+      prompt: "A curve has an axis of symmetry x = a when, for every x in its domain:", promptKm: "ខ្សែកោងមានអ័ក្សឆ្លុះ x = a ពេល ចំពោះគ្រប់ x ក្នុងដែនកំណត់៖",
+      options: ["f(2a − x) = f(x)", "f(2a − x) = −f(x)", "f(x) = f(−x)", "f(a) = 0"], answer: "f(2a − x) = f(x)",
+      explanation: "The points with abscissas x and 2a − x sit symmetrically about x = a, so they must share the same y-value.", explanationKm: "ចំណុចដែលមានអាប់ស៊ីស x និង 2a − x ស្ថិតស៊ីមេទ្រីគ្នាធៀបនឹង x = a ដូច្នេះត្រូវតែមានអរដោនេដូចគ្នា។",
+      formula: "Axis x = a: f(2a − x) = f(x)", formulaKm: "អ័ក្សឆ្លុះ x = a៖ f(2a − x) = f(x)" },
+    { ...PARITY, difficulty: "Easy",
+      prompt: "A function f is odd when, for every x in its domain:", promptKm: "អនុគមន៍ f ជាអនុគមន៍សេស ពេល ចំពោះគ្រប់ x ក្នុងដែនកំណត់៖",
+      options: ["f(−x) = −f(x)", "f(−x) = f(x)", "f(x) = x", "f(0) = 0"], answer: "f(−x) = −f(x)",
+      explanation: "The points (x, y) and (−x, −y) are both on the graph: a half-turn about the origin.", explanationKm: "ចំណុច (x, y) និង (−x, −y) ស្ថិតនៅលើក្រាបទាំងពីរ៖ ការបង្វិលកន្លះជុំជុំវិញគល់តម្រុយ។",
+      formula: "Even: f(−x) = f(x);  Odd: f(−x) = −f(x)", formulaKm: "អនុគមន៍គូ៖ f(−x) = f(x);  អនុគមន៍សេស៖ f(−x) = −f(x)" },
+  ]),
+  ...tag("application", [
+    { ...ASYMP_FORM, difficulty: "Easy",
+      prompt: "What is the horizontal asymptote of y = (3x − 1)/(2x + 5)?", promptKm: "តើអាស៊ីមតូតដេកនៃ y = (3x − 1)/(2x + 5) ជាអ្វី?",
+      options: ["y = 3/2", "y = −1/5", "x = −5/2", "y = 3/5"], answer: "y = 3/2",
+      explanation: "y = a/c = 3/2.", explanationKm: "y = a/c = 3/2។",
+      formula: "y = (ax + b)/(cx + d):  HA y = a/c,  VA x = −d/c", formulaKm: "y = (ax + b)/(cx + d)៖  អាស៊ីមតូតដេក y = a/c,  អាស៊ីមតូតឈរ x = −d/c" },
+    { ...ASYMP_FORM, difficulty: "Easy",
+      prompt: "What is the vertical asymptote of y = (3x − 1)/(2x + 5)?", promptKm: "តើអាស៊ីមតូតឈរនៃ y = (3x − 1)/(2x + 5) ជាអ្វី?",
+      options: ["x = −5/2", "x = 5/2", "y = 3/2", "x = 1/3"], answer: "x = −5/2",
+      explanation: "x = −d/c = −5/2, and the numerator there is 3(−5/2) − 1 = −8.5 ≠ 0.", explanationKm: "x = −d/c = −5/2 ហើយភាគយកនៅទីនោះគឺ 3(−5/2) − 1 = −8.5 ≠ 0។",
+      formula: "y = (ax + b)/(cx + d):  HA y = a/c,  VA x = −d/c", formulaKm: "y = (ax + b)/(cx + d)៖  អាស៊ីមតូតដេក y = a/c,  អាស៊ីមតូតឈរ x = −d/c" },
+    { ...SYM_TEST, difficulty: "Medium",
+      prompt: "What is the centre of symmetry of y = (3x − 1)/(2x + 5)?", promptKm: "តើផ្ចិតឆ្លុះនៃ y = (3x − 1)/(2x + 5) ជាអ្វី?",
+      options: ["(−5/2, 3/2)", "(3/2, −5/2)", "(5/2, 3/2)", "(−5/2, −3/2)"], answer: "(−5/2, 3/2)",
+      explanation: "The centre is I(−d/c, a/c) = (−5/2, 3/2), the intersection of the two asymptotes above.", explanationKm: "ផ្ចិតឆ្លុះគឺ I(−d/c, a/c) = (−5/2, 3/2) ជាចំណុចប្រសព្វនៃអាស៊ីមតូតទាំងពីរខាងលើ។",
+      formula: "Centre of symmetry: I(−d/c, a/c)", formulaKm: "ផ្ចិតឆ្លុះ៖ I(−d/c, a/c)" },
+    { ...SYM_TEST, difficulty: "Medium",
+      prompt: "What is the centre of symmetry of y = (x + 4)/(x − 1)?", promptKm: "តើផ្ចិតឆ្លុះនៃ y = (x + 4)/(x − 1) ជាអ្វី?",
+      options: ["(1, 1)", "(−1, 1)", "(1, 4)", "(4, −1)"], answer: "(1, 1)",
+      explanation: "Here a = c = 1 and d = −1, so I(−d/c, a/c) = (1, 1).", explanationKm: "ទីនេះ a = c = 1 និង d = −1 ដូច្នេះ I(−d/c, a/c) = (1, 1)។",
+      formula: "Centre of symmetry: I(−d/c, a/c)", formulaKm: "ផ្ចិតឆ្លុះ៖ I(−d/c, a/c)" },
+    { ...PARITY, difficulty: "Easy",
+      prompt: "Is f(x) = x³ − 4x even, odd, or neither?", promptKm: "តើ f(x) = x³ − 4x ជាអនុគមន៍គូ សេស ឬគ្មានទាំងពីរ?",
+      options: ["Odd", "Even", "Neither", "Both"], answer: "Odd",
+      explanation: "f(−x) = −x³ + 4x = −(x³ − 4x) = −f(x), so f is odd.", explanationKm: "f(−x) = −x³ + 4x = −(x³ − 4x) = −f(x) ដូច្នេះ f ជាអនុគមន៍សេស។",
+      formula: "Even: f(−x) = f(x);  Odd: f(−x) = −f(x)", formulaKm: "អនុគមន៍គូ៖ f(−x) = f(x);  អនុគមន៍សេស៖ f(−x) = −f(x)" },
+    { ...PARITY, difficulty: "Medium",
+      prompt: "Is f(x) = x² + x even, odd, or neither?", promptKm: "តើ f(x) = x² + x ជាអនុគមន៍គូ សេស ឬគ្មានទាំងពីរ?",
+      options: ["Neither", "Odd", "Even", "Both"], answer: "Neither",
+      explanation: "f(−x) = x² − x, which equals neither f(x) = x² + x nor −f(x) = −x² − x.", explanationKm: "f(−x) = x² − x ដែលមិនស្មើទាំង f(x) = x² + x ឬ −f(x) = −x² − x ទេ។",
+      formula: "Even: f(−x) = f(x);  Odd: f(−x) = −f(x)", formulaKm: "អនុគមន៍គូ៖ f(−x) = f(x);  អនុគមន៍សេស៖ f(−x) = −f(x)" },
+  ]),
+  ...tag("missingVariable", [
+    { ...ASYMP_FORM, difficulty: "Medium",
+      prompt: "y = (ax + 1)/(x − 3) has horizontal asymptote y = 5. What is a?", promptKm: "y = (ax + 1)/(x − 3) មានអាស៊ីមតូតដេក y = 5។ តើ a ស្មើប៉ុន្មាន?",
+      options: ["5", "3", "1", "15"], answer: "5",
+      explanation: "y = a/c = a/1 = 5, so a = 5.", explanationKm: "y = a/c = a/1 = 5 ដូច្នេះ a = 5។",
+      formula: "y = (ax + b)/(cx + d):  HA y = a/c,  VA x = −d/c", formulaKm: "y = (ax + b)/(cx + d)៖  អាស៊ីមតូតដេក y = a/c,  អាស៊ីមតូតឈរ x = −d/c" },
+    { ...ASYMP_FORM, difficulty: "Medium",
+      prompt: "y = (2x − 1)/(cx + 6) has vertical asymptote x = −2. What is c?", promptKm: "y = (2x − 1)/(cx + 6) មានអាស៊ីមតូតឈរ x = −2។ តើ c ស្មើប៉ុន្មាន?",
+      options: ["3", "−3", "12", "2"], answer: "3",
+      explanation: "x = −d/c = −6/c = −2, so −6 = −2c and c = 3.", explanationKm: "x = −d/c = −6/c = −2 ដូច្នេះ −6 = −2c និង c = 3។",
+      formula: "y = (ax + b)/(cx + d):  HA y = a/c,  VA x = −d/c", formulaKm: "y = (ax + b)/(cx + d)៖  អាស៊ីមតូតដេក y = a/c,  អាស៊ីមតូតឈរ x = −d/c" },
+    { ...SYM_TEST, difficulty: "Medium",
+      prompt: "y = (4x + 1)/(x − k) has centre of symmetry (3, 4). What is k?", promptKm: "y = (4x + 1)/(x − k) មានផ្ចិតឆ្លុះ (3, 4)។ តើ k ស្មើប៉ុន្មាន?",
+      options: ["3", "4", "1", "−3"], answer: "3",
+      explanation: "The centre's x-coordinate is exactly where the denominator vanishes, x = k, so k = 3.", explanationKm: "អាប់ស៊ីសនៃផ្ចិតឆ្លុះគឺជាចំណុចដែលភាគបែងស្មើ 0 គឺ x = k ដូច្នេះ k = 3។",
+      formula: "Centre of symmetry: I(−d/c, a/c)", formulaKm: "ផ្ចិតឆ្លុះ៖ I(−d/c, a/c)" },
+    { ...SYM_TEST, difficulty: "Medium",
+      prompt: "y = (ax − 2)/(x + 1) has centre of symmetry (−1, 5). What is a?", promptKm: "y = (ax − 2)/(x + 1) មានផ្ចិតឆ្លុះ (−1, 5)។ តើ a ស្មើប៉ុន្មាន?",
+      options: ["5", "−5", "2", "−2"], answer: "5",
+      explanation: "The centre's y-coordinate is a/c = a/1 = 5, so a = 5.", explanationKm: "អរដោនេនៃផ្ចិតឆ្លុះគឺ a/c = a/1 = 5 ដូច្នេះ a = 5។",
+      formula: "Centre of symmetry: I(−d/c, a/c)", formulaKm: "ផ្ចិតឆ្លុះ៖ I(−d/c, a/c)" },
+    { ...PARITY, difficulty: "Medium",
+      prompt: "f(x) = x² + bx + 5 is even for which value of b?", promptKm: "f(x) = x² + bx + 5 ជាអនុគមន៍គូ ចំពោះតម្លៃ b ណា?",
+      options: ["0", "5", "1", "−5"], answer: "0",
+      explanation: "f(−x) = x² − bx + 5 must equal f(x) = x² + bx + 5, so −bx = bx for all x, forcing b = 0.", explanationKm: "f(−x) = x² − bx + 5 ត្រូវតែស្មើ f(x) = x² + bx + 5 ដូច្នេះ −bx = bx ចំពោះគ្រប់ x ដែលបង្ខំឲ្យ b = 0។",
+      formula: "Even: f(−x) = f(x);  Odd: f(−x) = −f(x)", formulaKm: "អនុគមន៍គូ៖ f(−x) = f(x);  អនុគមន៍សេស៖ f(−x) = −f(x)" },
+    { ...PARITY, difficulty: "Medium",
+      prompt: "f(x) = x³ + (b − 3)x² is odd for which value of b?", promptKm: "f(x) = x³ + (b − 3)x² ជាអនុគមន៍សេស ចំពោះតម្លៃ b ណា?",
+      options: ["3", "0", "−3", "1"], answer: "3",
+      explanation: "f(−x) = −x³ + (b − 3)x² must equal −f(x) = −x³ − (b − 3)x², so (b − 3) = −(b − 3), forcing b = 3.", explanationKm: "f(−x) = −x³ + (b − 3)x² ត្រូវតែស្មើ −f(x) = −x³ − (b − 3)x² ដូច្នេះ (b − 3) = −(b − 3) ដែលបង្ខំឲ្យ b = 3។",
+      formula: "Even: f(−x) = f(x);  Odd: f(−x) = −f(x)", formulaKm: "អនុគមន៍គូ៖ f(−x) = f(x);  អនុគមន៍សេស៖ f(−x) = −f(x)" },
+  ]),
+  ...tag("tricky", [
+    { ...ASYMP_FORM, difficulty: "Hard",
+      prompt: "Does y = (x² − 4)/(x − 2) have a vertical asymptote at x = 2?", promptKm: "តើ y = (x² − 4)/(x − 2) មានអាស៊ីមតូតឈរនៅ x = 2 ដែរឬទេ?",
+      options: ["No -- the numerator is also 0 there (a hole)", "Yes -- the denominator is 0 there", "Yes -- by the formula x = −d/c", "No -- x = 2 is outside the domain's edge"], answer: "No -- the numerator is also 0 there (a hole)",
+      explanation: "x² − 4 = (x − 2)(x + 2) is also 0 at x = 2, so it cancels with the denominator: a removable hole, not an asymptote. (This function also isn't of the ax+b over cx+d shape the formula needs.)", explanationKm: "x² − 4 = (x − 2)(x + 2) ក៏ស្មើ 0 ត្រង់ x = 2 ដែរ ដូច្នេះវាលុបចោលជាមួយភាគបែង៖ ជារន្ធ ពុំមែនអាស៊ីមតូតទេ។ (អនុគមន៍នេះក៏មិនមានរាង ax+b លើ cx+d ដែលរូបមន្តត្រូវការដែរ។)",
+      formula: "Vertical asymptote: denominator = 0 AND numerator ≠ 0", formulaKm: "អាស៊ីមតូតឈរ៖ ភាគបែង = 0 ហើយភាគយក ≠ 0" },
+    { ...ASYMP_FORM, difficulty: "Hard",
+      prompt: "Can y = a/c, x = −d/c be used to find the asymptotes of y = (x² + 1)/(x − 3)?", promptKm: "តើអាចប្រើ y = a/c, x = −d/c រកអាស៊ីមតូតនៃ y = (x² + 1)/(x − 3) បានទេ?",
+      options: ["No -- the numerator isn't linear here", "Yes -- a/c = 1/1 = 1", "Yes -- a/c = 1/(−3)", "No -- rational functions never have asymptotes"], answer: "No -- the numerator isn't linear here",
+      explanation: "The formula only holds for a linear-over-linear ratio. Here the numerator is quadratic, so the asymptotes must be found directly from limits, not this shortcut.", explanationKm: "រូបមន្តនេះប្រើបានតែចំពោះផលធៀបលីនេអ៊ែរលើលីនេអ៊ែរប៉ុណ្ណោះ។ ទីនេះភាគយកជាដឺក្រេពីរ ដូច្នេះត្រូវរកអាស៊ីមតូតដោយផ្ទាល់ពីលីមីត មិនមែនផ្លូវកាត់នេះទេ។",
+      formula: "y = (ax + b)/(cx + d):  HA y = a/c,  VA x = −d/c (numerator and denominator both linear)", formulaKm: "y = (ax + b)/(cx + d)៖ (ភាគយក និងភាគបែងទាំងពីរត្រូវតែលីនេអ៊ែរ)" },
+    { ...SYM_TEST, difficulty: "Hard",
+      prompt: "The curve of f has a centre of symmetry at I(2, 0), not the origin. Is f an odd function?", promptKm: "ខ្សែកោងនៃ f មានផ្ចិតឆ្លុះនៅ I(2, 0) មិនមែននៅគល់តម្រុយទេ។ តើ f ជាអនុគមន៍សេសដែរឬទេ?",
+      options: ["No -- 'odd' specifically means symmetry about the origin", "Yes -- any point symmetry makes f odd", "Yes -- because one coordinate of I is 0", "No -- f cannot have any symmetry at all"], answer: "No -- 'odd' specifically means symmetry about the origin",
+      explanation: "Point symmetry about I(2, 0) is a real, useful property, but 'odd' is reserved for the special case where that centre is the origin, f(−x) = −f(x).", explanationKm: "ស៊ីមេទ្រីធៀបចំណុច I(2, 0) ជាលក្ខណៈពិតប្រាកដនិងមានប្រយោជន៍ ប៉ុន្តែ 'សេស' ត្រូវបានកំណត់សម្រាប់តែករណីពិសេសដែលផ្ចិតនោះជាគល់តម្រុយ f(−x) = −f(x)។",
+      formula: "Odd = point symmetry about the origin specifically", formulaKm: "សេស = ស៊ីមេទ្រីជុំវិញគល់តម្រុយជាពិសេស" },
+    { ...PARITY, difficulty: "Medium",
+      prompt: "A rational function has a = 4, c = 2, and passes through (10, 7). What is its horizontal asymptote?", promptKm: "អនុគមន៍សនិទានមួយមាន a = 4, c = 2 ហើយឆ្លងកាត់ (10, 7)។ តើអាស៊ីមតូតដេករបស់វាជាអ្វី?",
+      options: ["y = 2", "y = 7", "y = 4", "x = 10"], answer: "y = 2",
+      explanation: "The point (10, 7) isn't needed -- the horizontal asymptote only depends on a and c: y = a/c = 4/2 = 2.", explanationKm: "ចំណុច (10, 7) មិនត្រូវការប្រើទេ -- អាស៊ីមតូតដេកអាស្រ័យតែលើ a និង c៖ y = a/c = 4/2 = 2។",
+      formula: "y = (ax + b)/(cx + d):  HA y = a/c,  VA x = −d/c", formulaKm: "y = (ax + b)/(cx + d)៖  អាស៊ីមតូតដេក y = a/c,  អាស៊ីមតូតឈរ x = −d/c" },
+  ]),
+]);
+
 export const FORMULA_MASTERY = [
   ...FOUNDATIONS_MASTERY,
+  ...FUNCTION_STUDY_MASTERY,
 ];
