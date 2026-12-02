@@ -347,12 +347,15 @@ function deriveInsights(p, topicMastery, streak = 0) {
     return {
       subjects: [], weak: [], strong: [], avg: null,
       prediction: { A: 0, B: 0, C: 0, D: 0, E: 0 }, gradeRange: "—",
-      readiness: { overall: 0, mastery: 0, coverage: 0, consistency: 0, speed: 0 },
+      readiness: { overall: 0, mastery: 0, coverage: 0, consistency: 0, speed: 0, evidence: { assessed: 0, total: 0 } },
       priorityTopic: null, strongestTopic: null, plan: [], recommendedLesson: null, recs: [],
     };
   }
   const subjectNames = fieldSubjects(p.field, p.foreignLanguage);
-  const prior = (s) => (p.subjectsToImprove?.includes(subjectId(s)) ? 45 : null);
+  // A subject the student flagged as "want to improve" during onboarding. This is an intent, NOT a
+  // measurement, so it never becomes a score any more (it used to seed a flat 45%, which showed on
+  // screen as a real assessment). It only nudges recommendation ordering when nothing is assessed yet.
+  const flagged = (s) => Boolean(p.subjectsToImprove?.includes(subjectId(s)));
 
   const subjects = subjectNames.map((s) => {
     const topicNames = SUBJECT_TOPICS[s] || [];
@@ -361,9 +364,11 @@ function deriveInsights(p, topicMastery, streak = 0) {
       return { t, score: topicScoreOf(rec), attempts: rec?.history?.length ?? 0 };
     });
     const assessedTopics = topics.filter((x) => x.score != null);
+    // Measured only: null when the student hasn't actually answered anything in this subject. Every
+    // tile that renders a subject already falls back to a "not yet assessed" state when m is null.
     const m = assessedTopics.length
       ? Math.round(assessedTopics.reduce((a, b) => a + b.score, 0) / assessedTopics.length)
-      : prior(s);
+      : null;
 
     // Trend: accuracy in the newer half of this subject's attempts vs. the older half.
     const allAttempts = topicNames.flatMap((t) => topicMastery[s]?.[t]?.history || []).sort((a, b) => a.ts - b.ts);
@@ -374,7 +379,7 @@ function deriveInsights(p, topicMastery, streak = 0) {
       trend = clamp(Math.round((acc(allAttempts.slice(mid)) - acc(allAttempts.slice(0, mid))) / 10), -3, 3);
     }
 
-    return { s, m, level: masteryLevel(m), tag: m == null ? "" : m < 60 ? "weak" : m >= 85 ? "strong" : "", t: trend, topics, assessed: assessedTopics.length > 0 };
+    return { s, m, level: masteryLevel(m), tag: m == null ? "" : m < 60 ? "weak" : m >= 85 ? "strong" : "", t: trend, topics, assessed: assessedTopics.length > 0, flagged: flagged(s) };
   });
 
   const known = subjects.filter((x) => x.m != null);
@@ -402,19 +407,20 @@ function deriveInsights(p, topicMastery, streak = 0) {
   const avgTime = allAttemptsEver.length ? allAttemptsEver.reduce((a, h) => a + (h.timeSec || 45), 0) / allAttemptsEver.length : null;
   const speed = avgTime == null ? 60 : clamp(Math.round(100 - ((avgTime - 30) / 60) * 100), 10, 100);
   const consistency = clamp(30 + streak * 10, 0, 100);
-  const readiness = { overall: percent((avg ?? 0) * 0.5 + coverage * 0.2 + consistency * 0.15 + speed * 0.15), mastery: percent(avg ?? 0), coverage: percent(coverage), consistency: percent(consistency), speed: percent(speed) };
+  const readiness = { overall: percent((avg ?? 0) * 0.5 + coverage * 0.2 + consistency * 0.15 + speed * 0.15), mastery: percent(avg ?? 0), coverage: percent(coverage), consistency: percent(consistency), speed: percent(speed), evidence: { assessed: allTopics.length, total: totalTopics } };
 
   // Most common mistake type, for a targeted (not generic) recommendation.
   const mistakeCounts = {};
   allAttemptsEver.forEach((h) => { if (!h.correct && h.mistakeType) mistakeCounts[h.mistakeType] = (mistakeCounts[h.mistakeType] || 0) + 1; });
   const topMistake = Object.entries(mistakeCounts).sort((a, b) => b[1] - a[1])[0]?.[0];
 
-  // Recommended lesson: the lowest-scoring attempted topic, or the weakest subject as a fallback.
+  // Recommended lesson: the lowest-scoring attempted topic, then (nothing assessed yet) a subject the
+  // student flagged to improve, then the first subject. The flagged fallback keeps the old prior's
+  // intent — recommend what they said they care about — without inventing a score to do it.
+  const fallbackSubject = weak[0] || subjects.find((x) => x.flagged) || subjects[0];
   const recommendedLesson = priorityTopic
     ? { subject: priorityTopic.subject, topic: priorityTopic.t }
-    : weak[0]
-      ? { subject: weak[0].s, topic: (SUBJECT_TOPICS[weak[0].s] || [])[0] || weak[0].s }
-      : { subject: subjects[0].s, topic: (SUBJECT_TOPICS[subjects[0].s] || [])[0] || subjects[0].s };
+    : { subject: fallbackSubject.s, topic: (SUBJECT_TOPICS[fallbackSubject.s] || [])[0] || fallbackSubject.s };
 
   // Daily plan: the two lowest-scoring topics + a strong-subject revision + a daily habit.
   const plan = [];
@@ -4302,6 +4308,7 @@ function DiagnosticResults({ reg, dark, topicMastery, onComplete, lang = "en" })
                 </div>
               ))}
             </div>
+            <p className={`text-xs eai-muted mt-4 leading-relaxed ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "examReadyMeans")}</p>
           </div>
 
           <button onClick={onComplete} className={`eai-btn eai-glass eai-focus w-full mt-5 py-3 text-sm flex items-center justify-center gap-2 ${lang === "km" ? "eai-km" : ""}`}>
@@ -5102,7 +5109,16 @@ function Progress({ p, practice = {}, bonusXp = 0, lang = "en", weeklyStudyHours
             ))}
           </div>
           <p className={`text-xs eai-muted mt-4 leading-relaxed ${lang === "km" ? "eai-km" : ""}`}>
+            {t(lang, "readinessWhat")}{" "}
+            {p.readiness.evidence?.assessed > 0
+              ? tf(lang, "readinessEvidence", { assessed: localizeNum(p.readiness.evidence.assessed, lang), total: localizeNum(p.readiness.evidence.total, lang) })
+              : t(lang, "readinessEvidenceNone")}
+          </p>
+          <p className={`text-xs eai-muted mt-2 leading-relaxed ${lang === "km" ? "eai-km" : ""}`}>
             {t(lang, "estimateNotGuarantee")} {p.priorityTopic && <>{t(lang, "liftingWillMove1")} <span style={{ color: "var(--ember)", fontWeight: 600 }}>{topicLabel(p.priorityTopic.t, lang)}</span> {t(lang, "liftingWillMove2")}</>}
+          </p>
+          <p className={`text-xs eai-muted mt-2 leading-relaxed ${lang === "km" ? "eai-km" : ""}`} style={{ opacity: 0.85 }}>
+            {t(lang, "examReadyMeans")}
           </p>
         </div>
 
@@ -6557,7 +6573,9 @@ function Coach({ p, lang = "en", userKey = null, onUpgrade = null }) {
   const examSubjects = isUni ? [] : fieldSubjects(p.field, p.foreignLanguage);
   const [examOptions, setExamOptions] = useState(() => ({
     subject: (p.weak?.[0] && examSubjects.includes(p.weak[0].s) ? p.weak[0].s : examSubjects[0]) || "Mathematics",
-    language: "km",
+    // Default the paper to the student's current app language rather than always Khmer, so onboarding
+    // in English doesn't silently hand back a Khmer paper. They can still switch it in the selector.
+    language: lang === "km" ? "km" : "en",
   }));
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState([]);
@@ -7591,6 +7609,10 @@ const STRINGS = {
     estimatedRange: "estimated range:", knowledgeMastery: "Knowledge mastery", syllabusCoverage: "Syllabus coverage",
     studyConsistency: "Study consistency", completionSpeed: "Completion speed",
     estimateNotGuarantee: "Estimate, not a guarantee.", liftingWillMove1: "Lifting", liftingWillMove2: "will move this the most.",
+    readinessWhat: "This estimates how close you are to exam-ready, from the questions you've practiced so far — it moves as you practice.",
+    readinessEvidence: "Based on {assessed} of {total} topics practiced so far.",
+    readinessEvidenceNone: "Practice a few questions to start building this estimate.",
+    examReadyMeans: "“Exam Ready” means consistently scoring 90% or higher on a topic.",
     weeklyStudyHours: "Weekly study hours", thisWeek: "this week", ofWord: "of",
     leaderboard: "Leaderboard", allTimeWord: "All-time", youWord: "you", youreRanked: "You're ranked",
     aiLearningAnalytics: "AI Learning Analytics", liveWord: "Live",
@@ -7844,6 +7866,10 @@ const STRINGS = {
     estimatedRange: "ជួរប៉ាន់ស្មាន៖", knowledgeMastery: "ចំណេះដឹងស្ទាត់ជំនាញ", syllabusCoverage: "ការគ្របដណ្តប់កម្មវិធីសិក្សា",
     studyConsistency: "ភាពទៀងទាត់ក្នុងការសិក្សា", completionSpeed: "ល្បឿននៃការបញ្ចប់",
     estimateNotGuarantee: "ជាការប៉ាន់ស្មាន មិនមែនការធានា។", liftingWillMove1: "ការលើកកម្ពស់", liftingWillMove2: "នឹងផ្លាស់ប្តូរនេះច្រើនបំផុត។",
+    readinessWhat: "នេះប៉ាន់ស្មានថាអ្នកជិតត្រៀមរួចប្រឡងកម្រិតណា ដោយផ្អែកលើសំណួរដែលអ្នកបានអនុវត្តរហូតមកដល់ពេលនេះ — វាផ្លាស់ប្តូរនៅពេលអ្នកអនុវត្ត។",
+    readinessEvidence: "ផ្អែកលើ {assessed} ក្នុងចំណោម {total} ប្រធានបទ ដែលបានអនុវត្តរហូតមកដល់ពេលនេះ។",
+    readinessEvidenceNone: "អនុវត្តសំណួរពីរបីដើម្បីចាប់ផ្តើមបង្កើតការប៉ាន់ស្មាននេះ។",
+    examReadyMeans: "“ត្រៀមរួចប្រឡង” មានន័យថាទទួលបានពិន្ទុ ៩០% ឬខ្ពស់ជាងនេះជាប់លាប់លើប្រធានបទមួយ។",
     weeklyStudyHours: "ម៉ោងសិក្សាប្រចាំសប្តាហ៍", thisWeek: "សប្តាហ៍នេះ", ofWord: "នៃ",
     leaderboard: "តារាងអ្នកនាំមុខ", allTimeWord: "គ្រប់ពេល", youWord: "អ្នក", youreRanked: "អ្នកនៅចំណាត់ថ្នាក់",
     aiLearningAnalytics: "ការវិភាគការសិក្សាដោយ AI", liveWord: "កំពុងធ្វើការ",
