@@ -3486,7 +3486,7 @@ const STATUS = {
 };
 const diffColor = (d) => (d === "Hard" ? "var(--ember)" : d === "Medium" ? "var(--gold)" : "var(--jade)");
 
-function Practice({ p, practice, onAnswer, onOpen, lang = "en", chapterProgress, mastery, onSubmitQuiz, formulaMastery, onSubmitFormulaMastery, errorText }) {
+function Practice({ p, practice, onAnswer, onOpen, lang = "en", chapterProgress, mastery, onSubmitQuiz, formulaMastery, onSubmitFormulaMastery, errorText, askCoach = () => {} }) {
   const memory = useMemo(() => practiceMemory(safeStorage(), "bac", p.userId), [p.userId]);
   const [subject, setSubject] = useState(() => { const s = memory.get()?.subject; return fieldSubjects(p.field, p.foreignLanguage).includes(s) && !isPracticeLocked(s) ? s : null; });
   if (subject) return <PracticeSubject p={p} subject={subject} memory={memory} practice={practice} onAnswer={onAnswer} onOpen={onOpen} onBack={() => setSubject(null)} lang={lang} chapterProgress={chapterProgress} mastery={mastery} onSubmitQuiz={onSubmitQuiz}
@@ -3499,7 +3499,9 @@ function Practice({ p, practice, onAnswer, onOpen, lang = "en", chapterProgress,
         <p className={`eai-muted text-sm mt-1 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "practiceDesc")}</p>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {/* Open subjects first; locked ones follow as greyed-out "Coming soon" cards that can't be opened. */}
+        {/* Open subjects first; locked ones follow. A locked subject has no in-app practice yet, so instead
+            of a dead greyed-out tile it stays tappable and routes to the AI coach (seeded with a question
+            about the subject) — the same bridge the dashboard's recommended-lesson card uses. */}
         {[...fieldSubjects(p.field, p.foreignLanguage)].sort((a, b) => isPracticeLocked(a) - isPracticeLocked(b)).map((s) => {
           const list = getExercises(s, lang);
           const doneN = list.filter((ex) => isExerciseDone(practice[ex.id])).length;
@@ -3507,9 +3509,10 @@ function Practice({ p, practice, onAnswer, onOpen, lang = "en", chapterProgress,
           const isWeak = p.weak.some((w) => w.s === s);
           const locked = isPracticeLocked(s);
           return (
-            <button key={s} onClick={() => !locked && setSubject(s)} disabled={locked} aria-disabled={locked}
-              title={locked ? t(lang, "comingSoon") : undefined}
-              className={`eai-card text-left ${locked ? "cursor-not-allowed" : "eai-tile eai-focus"}`} style={locked ? { opacity: 0.55 } : undefined}>
+            <button key={s}
+              onClick={() => (locked ? askCoach({ text: tf(lang, "coachSeedSubject", { subject: subjectLabel(s, lang) }), subject: s }) : setSubject(s))}
+              title={locked ? t(lang, "practiceComingSoonCoach") : undefined}
+              className="eai-card text-left eai-tile eai-focus" style={locked ? { opacity: 0.9 } : undefined}>
               <div className="flex items-center justify-between">
                 <SubjectIcon subject={s} tile />
                 {locked ? (
@@ -3519,11 +3522,22 @@ function Practice({ p, practice, onAnswer, onOpen, lang = "en", chapterProgress,
                 ) : isWeak && <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${lang === "km" ? "eai-km" : ""}`} style={{ background: "var(--ember-soft)", color: "var(--ember)" }}>{t(lang, "focusArea")}</span>}
               </div>
               <h3 className={`eai-display font-bold mt-3 ${lang === "km" ? "eai-km" : ""}`}>{subjectLabel(s, lang)}</h3>
-              <p className={`text-xs eai-muted mt-0.5 ${lang === "km" ? "eai-km" : ""}`}>{list.length} {t(lang, "exercisesAutoGraded")}</p>
-              <div className="h-1.5 rounded-full eai-soft mt-3 overflow-hidden">
-                <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "var(--jade)" }} />
-              </div>
-              <p className={`text-xs eai-muted mt-1.5 ${lang === "km" ? "eai-km" : ""}`}>{doneN}/{list.length} {t(lang, "completedWord")}</p>
+              {locked ? (
+                <>
+                  <p className={`text-xs eai-muted mt-0.5 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "practiceComingSoonShort")}</p>
+                  <p className={`text-xs font-semibold mt-3 flex items-center gap-1 ${lang === "km" ? "eai-km" : ""}`} style={{ color: "var(--primary)" }}>
+                    <Sparkles size={13} /> {t(lang, "askTheCoach")}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className={`text-xs eai-muted mt-0.5 ${lang === "km" ? "eai-km" : ""}`}>{list.length} {t(lang, "exercisesAutoGraded")}</p>
+                  <div className="h-1.5 rounded-full eai-soft mt-3 overflow-hidden">
+                    <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "var(--jade)" }} />
+                  </div>
+                  <p className={`text-xs eai-muted mt-1.5 ${lang === "km" ? "eai-km" : ""}`}>{doneN}/{list.length} {t(lang, "completedWord")}</p>
+                </>
+              )}
             </button>
           );
         })}
@@ -7596,6 +7610,8 @@ const STRINGS = {
     toLevel: "XP to Level", targetsWeakest: "targets your weakest topic",
     askTheCoach: "Ask the AI coach", practiceComingSoonCoach: "Practice for this subject is coming soon — your AI coach can help you with it now.",
     coachSeedLocked: "I'm studying {subject} ({topic}) for the BAC II exam. Practice questions for this subject aren't in the app yet — can you teach me this topic and give me a few practice questions to try?",
+    coachSeedSubject: "I'm studying {subject} for the BAC II exam. Practice questions for this subject aren't in the app yet — can you help me study it and give me some practice questions to try?",
+    practiceComingSoonShort: "In-app practice coming soon",
     diagBridgeNote: "Practice for {subjects} is coming soon. Until then, your AI coach can help you study these now.",
     exploreSharpen: "Sharpen your weak subjects", exploreBrowseMajors: "Browse majors & entrance prep", exploreStats: "Your full stats & analytics",
     exploreBrowsePast: "Official past exam papers by year",
@@ -7856,6 +7872,8 @@ const STRINGS = {
     toLevel: "XP ទៅកម្រិត", targetsWeakest: "ផ្តោតលើប្រធានបទខ្សោយបំផុតរបស់អ្នក",
     askTheCoach: "សួរគ្រូបង្វឹក AI", practiceComingSoonCoach: "ការអនុវត្តសម្រាប់មុខវិជ្ជានេះនឹងមកដល់ឆាប់ៗ — គ្រូបង្វឹក AI របស់អ្នកអាចជួយអ្នកបានឥឡូវនេះ។",
     coachSeedLocked: "ខ្ញុំកំពុងសិក្សា {subject} ({topic}) សម្រាប់ការប្រឡងបាក់ឌុប។ សំណួរអនុវត្តសម្រាប់មុខវិជ្ជានេះមិនទាន់មាននៅក្នុងកម្មវិធីនៅឡើយ — តើអ្នកអាចបង្រៀនខ្ញុំអំពីប្រធានបទនេះ និងផ្តល់សំណួរអនុវត្តពីរបីដើម្បីសាកល្បងបានទេ?",
+    coachSeedSubject: "ខ្ញុំកំពុងសិក្សា {subject} សម្រាប់ការប្រឡងបាក់ឌុប។ សំណួរអនុវត្តសម្រាប់មុខវិជ្ជានេះមិនទាន់មាននៅក្នុងកម្មវិធីនៅឡើយ — តើអ្នកអាចជួយខ្ញុំសិក្សាវា និងផ្តល់សំណួរអនុវត្តខ្លះដើម្បីសាកល្បងបានទេ?",
+    practiceComingSoonShort: "ការអនុវត្តក្នុងកម្មវិធីនឹងមកដល់ឆាប់ៗ",
     diagBridgeNote: "ការអនុវត្តសម្រាប់ {subjects} នឹងមកដល់ឆាប់ៗ។ មុនពេលនោះ គ្រូបង្វឹក AI របស់អ្នកអាចជួយអ្នកសិក្សាមុខវិជ្ជាទាំងនេះបានឥឡូវនេះ។",
     exploreSharpen: "ពង្រឹងមុខវិជ្ជាខ្សោយរបស់អ្នក", exploreBrowseMajors: "រកមើលជំនាញ និងការត្រៀមប្រឡងចូល", exploreStats: "ស្ថិតិ និងការវិភាគពេញលេញរបស់អ្នក",
     exploreBrowsePast: "ក្រដាសប្រឡងផ្លូវការតាមឆ្នាំ",
@@ -8811,7 +8829,7 @@ export default function App() {
     browse: <Browse p={p} lang={lang} exam={exam} tr={tr} paperGate={paperGate} onGoPractice={() => go("practice")} />,
     schoolReport: <SchoolReportPage report={exam.report()} lang={lang} tr={tr} onLoadSample={exam.loadSample} onClearSample={exam.clearSample} />,
     practice: <Practice p={p} practice={practice} onAnswer={handleAnswer} onOpen={handleOpen} lang={lang} chapterProgress={chapterProgressFor} mastery={topicMastery} onSubmitQuiz={submitChapterQuiz}
-      formulaMastery={formulaMasteryFor} onSubmitFormulaMastery={submitFormulaMasteryQuiz} errorText={(code, retryAfter) => apiErrorText(lang, code, retryAfter)} />,
+      formulaMastery={formulaMasteryFor} onSubmitFormulaMastery={submitFormulaMasteryQuiz} errorText={(code, retryAfter) => apiErrorText(lang, code, retryAfter)} askCoach={(seed) => { setCoachSeed(seed); go("coach"); }} />,
     exercises: <Exercises api={api} lang={lang} tr={tr} />,
     adminStats: isAdmin(profile) ? <AdminStats api={api} lang={lang} tr={tr} /> : null,
     adminExercises: isAdmin(profile) ? <AdminExercises api={api} lang={lang} tr={tr} /> : null,

@@ -31,7 +31,9 @@ test("every chapter row carries its own Formula Mastery count and mastered flag,
 
 test("PracticeSubject accepts the Formula Mastery props and forwards them from Practice, which gets them from the top-level App", () => {
   assert.match(app, /function PracticeSubject\(\{[^}]*formulaMastery, onSubmitFormulaMastery, errorText[^}]*\}\)/);
-  assert.match(app, /function Practice\(\{[^}]*formulaMastery, onSubmitFormulaMastery, errorText[^}]*\}\)/);
+  // Practice's signature carries the three props; it may have further params after (e.g. askCoach, whose
+  // `() => {}` default contains braces the [^}] group above cannot cross), so this match stops at errorText.
+  assert.match(app, /function Practice\(\{[^}]*formulaMastery, onSubmitFormulaMastery, errorText/);
   // Not one `[^>]*`-spanning regex across the whole JSX tag: PracticeSubject's own tag has an arrow function
   // (`onBack={() => setSubject(null)}`) earlier in it, and `[^>]*` cannot cross the `>` inside `=>`.
   assert.ok(app.includes("formulaMastery={formulaMastery} onSubmitFormulaMastery={onSubmitFormulaMastery} errorText={errorText}"));
