@@ -409,6 +409,11 @@ export default function StudyOwlScene() {
         const dt = Math.min(0.05, Math.max(0.001, now - last)); last = now;
         rafId = requestAnimationFrame(frame);
         if (!visible) return;
+        // This is a passive effect, so on unmount React detaches the SVG refs (mutation phase) BEFORE the cleanup that
+        // cancels this loop runs (passive phase). A frame firing in that window would read `.style`/`.setAttribute` on a
+        // null element and throw. Skip the frame when the nodes are gone (also covers the first frame before refs
+        // attach); the pending cleanup cancels the loop. The try/catch stays as a backstop for any real render error.
+        if (!refs.current.far) return;
         try { render(now - t0 + 0.2, now, dt, false); }
         catch (err) { cancelAnimationFrame(rafId); console.error("StudyOwlScene stopped:", err); }   // decorative: never take the dashboard down with it
       };

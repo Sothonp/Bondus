@@ -550,6 +550,7 @@ const STYLES = `
   --ember:#D9543F; --ember-soft:#FAE2DB; --jade:#159A82; --jade-soft:#DBF1EC;
   --streak-core:#FFC247; --streak-mid:#FF7A1A; --streak-edge:#F0391D; --streak-glow:rgba(255,122,26,.45); --streak-dormant:#6B7890; --streak-soft:#FFF0E3;
   --shadow:0 1px 2px rgba(26,27,58,.04), 0 10px 30px rgba(26,27,58,.07);
+  --xscroll-shadow:rgba(26,27,58,.16);
 }
 .theme-dark{
   --bg:#0C0D1E; --bg-soft:#14152C; --card:#191B33; --ink:#F2EFE6; --muted:#9A9BB6;
@@ -558,6 +559,7 @@ const STYLES = `
   --ember:#E96E58; --ember-soft:#2E1B18; --jade:#2BB89C; --jade-soft:#13271F;
   --streak-core:#FFD066; --streak-mid:#FF8A33; --streak-edge:#FF5A3C; --streak-glow:rgba(255,138,51,.55); --streak-dormant:#8B96AE; --streak-soft:#2E1F14;
   --shadow:0 1px 2px rgba(0,0,0,.35), 0 14px 34px rgba(0,0,0,.4);
+  --xscroll-shadow:rgba(0,0,0,.5);
 }
 
 /* Romdoul flower decoration (Romdoul.jsx). Four NEW tokens, light theme only; no existing token is touched. The flowers are
@@ -616,6 +618,19 @@ input.eai-input::placeholder{ color:var(--muted); }
 @keyframes bounce{ 0%,60%,100%{ transform:translateY(0); opacity:.5;} 30%{ transform:translateY(-4px); opacity:1;} }
 .eai-scroll::-webkit-scrollbar{ height:6px; width:6px; }
 .eai-scroll::-webkit-scrollbar-thumb{ background:var(--line); border-radius:99px; }
+/* Horizontal scroll cue for pill rows (year selector, subject pills): a soft shadow appears at an edge only when there
+   is more to scroll that way, and fades out at the ends. Pure CSS (Lea Verou's scroll-shadow): the solid "cover" panels
+   are background-attachment:local so they ride with the content and hide the shadow when that edge is reached; the radial
+   shadows are attachment:scroll so they stay pinned to the row's edges. Cover colour matches the page the rows sit on. */
+.eai-xscroll{
+  background:
+    linear-gradient(to right, var(--bg-soft), rgba(0,0,0,0)) 0 0 / 34px 100%,
+    linear-gradient(to left, var(--bg-soft), rgba(0,0,0,0)) 100% 0 / 34px 100%,
+    radial-gradient(farthest-side at 0 50%, var(--xscroll-shadow), rgba(0,0,0,0)) 0 0 / 15px 100%,
+    radial-gradient(farthest-side at 100% 50%, var(--xscroll-shadow), rgba(0,0,0,0)) 100% 0 / 15px 100%;
+  background-repeat:no-repeat;
+  background-attachment:local, local, scroll, scroll;
+}
 .eai-pick{ transition:transform .15s ease, border-color .15s ease, box-shadow .15s ease; cursor:pointer; }
 .eai-pick:hover{ transform:translateY(-2px); box-shadow:var(--shadow); }
 
@@ -1924,6 +1939,11 @@ export function OwlMascot({ pointTargetRef, triggerRef, outfit, calm = false, ca
       P.eR.t = -P.hr.x * .5 - P.y.v * .03 - Math.sin(now * 3 + 1) * 1.5 * ramp;
       step(dt);
 
+      // This is a passive effect, so on unmount React detaches the SVG child refs (mutation phase) BEFORE the cleanup
+      // that cancels this loop runs (passive phase). A frame firing in that window would write to a null element and
+      // throw ("Cannot read properties of null (reading 'setAttribute')"). Skip this frame's writes when the nodes are
+      // gone (also covers the first frame before refs attach on mount); the pending cleanup cancels the loop for good.
+      if (!refs.current.move) { rafId = requestAnimationFrame(frame); return; }
       $("move").setAttribute("transform", `translate(${f(P.x.x)} ${f(P.y.x)}) rotate(${f(P.rot.x)}) scale(${f(P.sx.x)} ${f(P.sy.x)})`);
       $("head").setAttribute("transform", `translate(0 ${f(P.hy.x)}) rotate(${f(P.hr.x)} 0 -130)`);
       $("earL").setAttribute("transform", `rotate(${f(clamp(P.eL.x, -25, 25))} -84 -268)`);
@@ -3167,7 +3187,7 @@ function Browse({ p, lang = "en", exam, tr, paperGate = () => ({ locked: false }
         </div>
       )}
       {note && <p className={`eai-ob-error flex items-center gap-1.5 ${lang === "km" ? "eai-km" : ""}`} role="alert"><AlertTriangle size={13} /> {note}</p>}
-      <div className="flex gap-2 overflow-x-auto pb-1 eai-scroll">
+      <div className="flex gap-2 overflow-x-auto pb-1 eai-scroll eai-xscroll">
         {YEARS.map((y) => (
           <button key={y} onClick={() => setYear(y)} className="eai-btn eai-focus px-4 py-2 text-sm flex-shrink-0"
             style={{ background: y === year ? "var(--primary)" : "var(--card)", color: y === year ? "#fff" : "var(--ink)", border: y === year ? "none" : "1px solid var(--line)" }}>
@@ -3284,7 +3304,7 @@ function Exercises({ api, lang, tr }) {
 /* The subject pills at the top of both exercise screens: same look as the year pills in Browse. */
 function SubjectPills({ subject, onPick, lang }) {
   return (
-    <div className="flex gap-2 overflow-x-auto pb-1 eai-scroll">
+    <div className="flex gap-2 overflow-x-auto pb-1 eai-scroll eai-xscroll">
       {EXERCISE_SUBJECTS.map((s) => (
         <button key={s} onClick={() => onPick(s)} className={`eai-btn eai-focus px-4 py-2 text-sm flex-shrink-0 ${lang === "km" ? "eai-km" : ""}`}
           style={{ background: s === subject ? "var(--primary)" : "var(--card)", color: s === subject ? "#fff" : "var(--ink)", border: s === subject ? "none" : "1px solid var(--line)" }}>
