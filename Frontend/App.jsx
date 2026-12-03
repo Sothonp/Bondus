@@ -3733,9 +3733,15 @@ function PracticeSubject({ p, subject, memory, practice, onAnswer, onOpen, onBac
   if (session.finished) {
     const members = setIndexes(list, session.finished.from);
     const upcoming = nextSetStart(list, session.isDone, session.finished.from);
+    // Topic-level progress + the single clearest next step. Inside a chapter we show how far the chapter now is
+    // (solved toward the Master Quiz) and, once this set has pushed it over the line, offer the newly-unlocked quiz.
+    const finishedRow = hasChapters ? chapterRow : null;
+    const chapterStat = finishedRow ? { name: chapterLabel(chapter), solved: finishedRow.solved, total: finishedRow.total, percent: finishedRow.percent } : null;
+    const quizNowReady = Boolean(finishedRow && quizAvailable && finishedRow.state === "quizReady");
     return (
       <SetComplete name={setName(session.finished.from)} total={members.length} setKey={list[members[0]].id} retried={members.filter((j) => session.missed[list[j].id]).length}
-        onNextSet={upcoming != null ? () => session.start(upcoming) : null} onBack={session.leaveFinished} lang={lang} glass />
+        onNextSet={upcoming != null ? () => session.start(upcoming) : null} onBack={session.leaveFinished} lang={lang} glass
+        chapterStat={chapterStat} quizReady={quizNowReady} onTakeQuiz={quizNowReady ? () => startQuiz(chapter) : undefined} />
     );
   }
 
@@ -4053,7 +4059,11 @@ function ExercisePlayer({ ex, entry, subject, index, total, progress, isRetry = 
    the next set of the lesson, e.g. the practice problems after the formula quiz. The owl celebrates
    (dances) with a bigger speech bubble beside it: a "flawless" line when nothing had to be retried, a
    "you never gave up" one when some questions did. */
-function SetComplete({ name, total, retried, setKey, onNextSet, onBack, lang = "en", glass = false }) {
+/* `chapterStat` ({ name, solved, total, percent }) and `quizReady`/`onTakeQuiz` are optional context, set only when the
+   finished set belongs to a chapter: they add a topic-level progress readout and, once the set unlocks the Master Quiz,
+   turn "take it now" into the screen's single primary next step. The University track omits them, so its screen is
+   unchanged. "Next set" (more practice still to do in this chapter) always outranks the quiz as the next step. */
+function SetComplete({ name, total, retried, setKey, onNextSet, onBack, lang = "en", glass = false, chapterStat = null, quizReady = false, onTakeQuiz }) {
   const km = lang === "km" ? "eai-km" : "";
   const summary = retried === 0 ? t(lang, "setCompleteClean") : t(lang, retried === 1 ? "setCompleteRetriedOne" : "setCompleteRetriedMany").replace("{n}", retried);
   // Picked once per visit (lazy initial state), not on every render, so the line doesn't change under the student.
@@ -4061,6 +4071,14 @@ function SetComplete({ name, total, retried, setKey, onNextSet, onBack, lang = "
   // OwlMascot reads its trigger's nonce when it mounts, so the dance has to be requested after mount.
   const celebrate = useRef({ type: "dance", nonce: 0, duration: 4.5 });
   useEffect(() => { celebrate.current = { ...celebrate.current, nonce: celebrate.current.nonce + 1 }; }, []);
+  // The one clearest next step. Finishing the rest of the chapter's practice comes before the quiz; the quiz comes
+  // before simply going back. Whatever is primary, Back is always available as the quiet alternative.
+  const canQuiz = quizReady && typeof onTakeQuiz === "function";
+  const primary = onNextSet
+    ? { label: t(lang, "nextSetBtn"), onClick: onNextSet }
+    : canQuiz
+      ? { label: t(lang, "takeQuizNext"), onClick: onTakeQuiz }
+      : null;
   return (
     <div className="space-y-5 eai-rise">
       <div className="eai-card text-center">
@@ -4075,11 +4093,32 @@ function SetComplete({ name, total, retried, setKey, onNextSet, onBack, lang = "
         </h2>
         <p className={`eai-muted text-sm mt-1 ${km}`}>{name} · {total}/{total} {t(lang, "completedWord")}</p>
         <p className={`text-sm mt-4 ${km}`}>{summary}</p>
+
+        {/* Topic-level progress: how far the whole chapter now is (solved toward the Master Quiz), not just this set. */}
+        {chapterStat && chapterStat.total > 0 && (
+          <div className="mt-5 mx-auto text-left" style={{ maxWidth: 360 }}>
+            <div className="flex items-baseline justify-between gap-2">
+              <p className={`text-sm font-semibold min-w-0 break-words ${km}`} style={{ overflowWrap: "anywhere" }}>{chapterStat.name}</p>
+              <p className={`text-xs eai-muted flex-shrink-0 ${km}`}>{localizeNum(chapterStat.solved, lang)}/{localizeNum(chapterStat.total, lang)} {t(lang, "solvedWord")}</p>
+            </div>
+            <div className="relative h-1.5 rounded-full eai-soft mt-1.5 overflow-hidden" aria-hidden="true">
+              <div className="h-full rounded-full" style={{ width: `${chapterStat.percent}%`, background: canQuiz ? "var(--primary)" : "var(--jade)" }} />
+            </div>
+            {canQuiz && <p className={`text-xs mt-1.5 font-semibold ${km}`} style={{ color: "var(--primary)" }}>{t(lang, "quizUnlockedNote")}</p>}
+          </div>
+        )}
+
         <div className="mt-5"><TreasureBox setKey={setKey} total={total} retried={retried} lang={lang} /></div>
         <div className="flex flex-wrap justify-center gap-2 mt-6">
-          {onNextSet && (
-            <button onClick={onNextSet} className={`eai-btn ${glass ? "eai-glass" : "text-white"} eai-focus py-2.5 px-4 text-sm flex items-center gap-1.5 ${km}`} style={glass ? undefined : { background: "var(--primary)" }}>
-              {t(lang, "nextSetBtn")} <ChevronRight size={15} />
+          {primary && (
+            <button onClick={primary.onClick} className={`eai-btn ${glass ? "eai-glass" : "text-white"} eai-focus py-2.5 px-4 text-sm flex items-center gap-1.5 ${km}`} style={glass ? undefined : { background: "var(--primary)" }}>
+              {primary.label} <ChevronRight size={15} />
+            </button>
+          )}
+          {/* When Next set is primary but the quiz is also unlocked, keep it reachable as a secondary action. */}
+          {onNextSet && canQuiz && (
+            <button onClick={onTakeQuiz} className={`eai-btn ${glass ? "eai-glass" : "eai-soft"} eai-focus py-2.5 px-4 text-sm flex items-center gap-1.5 ${km}`} style={glass ? undefined : { color: "var(--ink)" }}>
+              {t(lang, "takeQuizNext")} <ChevronRight size={15} />
             </button>
           )}
           <button onClick={onBack} className={`eai-btn ${glass ? "eai-glass" : "eai-soft"} eai-focus py-2.5 px-4 text-sm ${km}`} style={glass ? undefined : { color: "var(--ink)" }}>{t(lang, "backToList")}</button>
@@ -7738,6 +7777,7 @@ const STRINGS = {
     setCompleteClean: "You got every question right on the first try.",
     setCompleteRetriedOne: "1 question needed another try — and you got it right in the end.",
     setCompleteRetriedMany: "{n} questions needed another try — and you got them all right in the end.",
+    solvedWord: "solved", takeQuizNext: "Take the Master Quiz", quizUnlockedNote: "The Master Quiz for this chapter is unlocked.",
     // Universities
     universitiesTitle: "University & scholarship prep",
     universitiesDesc: "Tap a university to see its majors, admissions info and match score.",
@@ -8005,6 +8045,7 @@ const STRINGS = {
     setCompleteClean: "អ្នកឆ្លើយត្រូវគ្រប់សំណួរតាំងពីលើកដំបូង។",
     setCompleteRetriedOne: "មាន 1 សំណួរដែលត្រូវសាកល្បងម្តងទៀត — ហើយទីបំផុតអ្នកឆ្លើយត្រូវ។",
     setCompleteRetriedMany: "មាន {n} សំណួរដែលត្រូវសាកល្បងម្តងទៀត — ហើយទីបំផុតអ្នកឆ្លើយត្រូវទាំងអស់។",
+    solvedWord: "បានដោះស្រាយ", takeQuizNext: "ធ្វើតេស្តមេ", quizUnlockedNote: "តេស្តមេសម្រាប់ជំពូកនេះត្រូវបានបើកហើយ។",
     // Universities
     universitiesTitle: "ការត្រៀមប្រឡងចូលសាកលវិទ្យាល័យ និងអាហារូបករណ៍",
     universitiesDesc: "ចុចលើសាកលវិទ្យាល័យមួយ ដើម្បីមើលជំនាញ ព័ត៌មានចូលរៀន និងពិន្ទុភាពសមស្រប។",
