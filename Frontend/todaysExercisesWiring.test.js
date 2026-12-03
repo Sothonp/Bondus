@@ -14,8 +14,8 @@ const dashboard = app.slice(start, app.indexOf("\nfunction ", start + 10)); // u
 
 test("the dashboard is given the student's practice, mastery and chapter progress, not a plan to edit", () => {
   // Breaks if: the card is fed nothing and so picks from an empty record every day.
-  assert.match(app, /<Dashboard p=\{p\} go=\{go\} askCoach=\{\(seed\) => \{ setCoachSeed\(seed\); go\("coach"\); \}\} practice=\{practice\} mastery=\{topicMastery\} chapterProgress=\{chapterProgressFor\}/);
-  assert.match(app, /function Dashboard\(\{ p, go, askCoach = \(\) => \{\}, practice, mastery, chapterProgress,/);
+  assert.match(app, /<Dashboard p=\{p\} go=\{go\} goPractice=\{goPractice\} askCoach=\{\(seed\) => \{ setCoachSeed\(seed\); go\("coach"\); \}\} practice=\{practice\} mastery=\{topicMastery\} chapterProgress=\{chapterProgressFor\}/);
+  assert.match(app, /function Dashboard\(\{ p, go, goPractice = \(\) => \{\}, askCoach = \(\) => \{\}, practice, mastery, chapterProgress,/);
 });
 
 test("the dashboard has no add-a-task form any more", () => {
@@ -35,9 +35,10 @@ test("with the server, nothing is picked (or kept) until it has said which chapt
 });
 
 test("a tap remembers the question in Practice's own place-keeper and opens Practice, which resumes there", () => {
-  // Breaks if: a tap only opens the Practice menu and the student has to hunt for the question.
+  // Breaks if: a tap only opens the Practice menu and the student has to hunt for the question. The remembered
+  // position lets the chapter's Continue resume it; the deep-link target opens that subject/chapter directly.
   assert.match(dashboard, /practiceMemory\(safeStorage\(\), "bac", p\.userId\)\.remember\(e\)/);
-  assert.match(dashboard, /go\("practice"\)/);
+  assert.match(dashboard, /goPractice\(e \? \{ subject: e\.subject, chapter: e\.chapter \?\? null, exId: id \} : null\)/);
 });
 
 test("a question counts as done only by the system's own rule (a correct answer)", () => {
