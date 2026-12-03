@@ -3821,6 +3821,39 @@ function PracticeSubject({ p, subject, memory, practice, onAnswer, onOpen, onBac
         </div>
       </div>
 
+      {/* The chapter's path at a glance, so the sequence is clear: (Formula quiz →) Practice → Master Quiz. Pure
+          orientation — no taps — reflecting where the student is: a step is done (jade check), the current one (primary),
+          or still ahead (muted). The Formula-quiz step only appears when the chapter actually has formula-quiz questions. */}
+      {hasChapters && chapterRow && (() => {
+        const drillList = list.filter((e) => stageOf(e) === 0);
+        const hasDrill = drillList.length > 0;
+        const drillDone = hasDrill && drillList.every((e) => isExerciseDone(practice[e.id]));
+        const quizUnlocked = chapterRow.state === "quizReady" || chapterRow.state === "passed" || chapterRow.state === "mastered";
+        const quizPassed = chapterRow.state === "passed" || chapterRow.state === "mastered";
+        const steps = [
+          ...(hasDrill ? [{ key: "fq", label: t(lang, "setNameFormulas"), done: drillDone, active: !drillDone }] : []),
+          { key: "pr", label: t(lang, "stepPractice"), done: quizUnlocked, active: (hasDrill ? drillDone : true) && !quizUnlocked },
+          { key: "mq", label: t(lang, "masterQuizShort"), done: quizPassed, active: quizUnlocked && !quizPassed },
+        ];
+        return (
+          <div className="eai-card">
+            <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-2" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+              {steps.map((s, i) => (
+                <React.Fragment key={s.key}>
+                  {i > 0 && <ChevronRight size={14} className="eai-muted flex-shrink-0" aria-hidden="true" />}
+                  <li className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full ${lang === "km" ? "eai-km" : ""}`}
+                    style={s.done ? { background: "var(--jade-soft)", color: "var(--jade)" } : s.active ? { background: "var(--primary-soft)", color: "var(--primary)" } : { background: "var(--bg-soft)", color: "var(--muted)" }}>
+                    {s.done ? <CheckCircle2 size={13} className="flex-shrink-0" /> : <span className="grid place-items-center rounded-full flex-shrink-0 eai-display" style={{ width: 15, height: 15, border: "1.5px solid currentColor", fontSize: 9, lineHeight: 1 }}>{localizeNum(i + 1, lang)}</span>}
+                    {s.label}
+                  </li>
+                </React.Fragment>
+              ))}
+            </ol>
+            <p className={`text-xs eai-muted mt-2 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "chapterPathNote")}</p>
+          </div>
+        );
+      })()}
+
       {hasChapters && (
         <QuizCard row={chapterRow} available={quizAvailable} canTestOut={Boolean(chapterRow?.canTestOut)} lang={lang} localize={localizeNum} onStart={() => startQuiz(chapter)} />
       )}
@@ -7778,6 +7811,7 @@ const STRINGS = {
     setCompleteRetriedOne: "1 question needed another try — and you got it right in the end.",
     setCompleteRetriedMany: "{n} questions needed another try — and you got them all right in the end.",
     solvedWord: "solved", takeQuizNext: "Take the Master Quiz", quizUnlockedNote: "The Master Quiz for this chapter is unlocked.",
+    stepPractice: "Practice", masterQuizShort: "Master Quiz", chapterPathNote: "Work through each step. Passing the Master Quiz opens the next chapter.",
     // Universities
     universitiesTitle: "University & scholarship prep",
     universitiesDesc: "Tap a university to see its majors, admissions info and match score.",
@@ -8045,7 +8079,8 @@ const STRINGS = {
     setCompleteClean: "អ្នកឆ្លើយត្រូវគ្រប់សំណួរតាំងពីលើកដំបូង។",
     setCompleteRetriedOne: "មាន 1 សំណួរដែលត្រូវសាកល្បងម្តងទៀត — ហើយទីបំផុតអ្នកឆ្លើយត្រូវ។",
     setCompleteRetriedMany: "មាន {n} សំណួរដែលត្រូវសាកល្បងម្តងទៀត — ហើយទីបំផុតអ្នកឆ្លើយត្រូវទាំងអស់។",
-    solvedWord: "បានដោះស្រាយ", takeQuizNext: "ធ្វើតេស្តមេ", quizUnlockedNote: "តេស្តមេសម្រាប់ជំពូកនេះត្រូវបានបើកហើយ។",
+    solvedWord: "បានដោះស្រាយ", takeQuizNext: "ធ្វើតេស្តជំពូក", quizUnlockedNote: "តេស្តជំពូកសម្រាប់ជំពូកនេះត្រូវបានបើកហើយ។",
+    stepPractice: "លំហាត់", masterQuizShort: "តេស្តជំពូក", chapterPathNote: "ធ្វើតាមជំហាននីមួយៗ។ ការប្រឡងជាប់តេស្តជំពូក នឹងបើកជំពូកបន្ទាប់។",
     // Universities
     universitiesTitle: "ការត្រៀមប្រឡងចូលសាកលវិទ្យាល័យ និងអាហារូបករណ៍",
     universitiesDesc: "ចុចលើសាកលវិទ្យាល័យមួយ ដើម្បីមើលជំនាញ ព័ត៌មានចូលរៀន និងពិន្ទុភាពសមស្រប។",
