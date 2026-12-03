@@ -24,12 +24,19 @@ test("going back to the list (the breadcrumb on the question screen) is plain na
   assert.doesNotMatch(app, /exit: \(\) => \{ memory\?\.forget\(\); setIdx\(null\); \},/);
 });
 
-test("coming back opens the remembered question: the session, the chapter and the subject all start from it", () => {
+test("the Math hub does not auto-dive: Practice opens a subject only from a deep-link target, never from memory alone", () => {
+  // Tapping the Practice tab (no target) lands on the hub; a dashboard deep-link ({subject,chapter}) opens the subject.
+  assert.match(app, /const \[subject, setSubject\] = useState\(\(\) => \(initialTarget\?\.subject && isOpenSubject\(initialTarget\.subject\) \? initialTarget\.subject : null\)\);/);
+  // The hub offers an explicit Resume card instead of auto-navigating.
+  assert.match(app, /t\(lang, "resumePractice"\)/);
+  assert.match(app, /const resume = mem && isOpenSubject\(mem\.subject\)/);
+});
+
+test("once inside a chapter, the session, chapter and question still resume from the remembered position", () => {
   // The question is looked up in the list the screen is showing, so a stale or foreign id simply finds nothing.
   assert.match(app, /const \[idx, setIdx\] = useState\(\(\) => \{ const at = memory \? list\.findIndex\(\(e\) => e\.id === memory\.get\(\)\?\.exId\) : -1; return at >= 0 \? at : null; \}\);/);
-  assert.match(app, /const \[subject, setSubject\] = useState\(\(\) => \{ const s = memory\.get\(\)\?\.subject; return fieldSubjects\(p\.field, p\.foreignLanguage\)\.includes\(s\) && !isPracticeLocked\(s\) \? s : null; \}\);/);
-  // The remembered chapter is read as before, but it only opens when it is not locked (a locked one lands on the list).
-  assert.match(app, /const \[pickedChapter, setChapter\] = useState\(\(\) => \{ const s = memory\.get\(\); return s\?\.subject === subject \? s\.chapter : null; \}\);/);
+  // A deep-linked chapter opens straight away; otherwise the remembered chapter is used, and only when not locked.
+  assert.match(app, /const \[pickedChapter, setChapter\] = useState\(\(\) => \{ if \(initialChapter != null\) return initialChapter; const s = memory\.get\(\); return s\?\.subject === subject \? s\.chapter : null; \}\);/);
   assert.match(app, /const chapter = pickedChapter != null && chapterRows\.some\(\(r\) => r\.key === pickedChapter && r\.state !== "locked"\) \? pickedChapter : null;/);
   assert.match(app, /const session = useSetSession\(list, practice, memory\);/);
   assert.match(app, /const session = useSetSession\(list, uniPractice, memory\);/);

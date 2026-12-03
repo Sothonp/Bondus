@@ -2924,7 +2924,10 @@ function LevelStat({ p, xp, lang, stacked }) {
   );
 }
 
-function Dashboard({ p, go, askCoach = () => {}, practice, mastery, chapterProgress, bonusXp = 0, lang = "en" }) {
+function Dashboard({ p, go, goPractice = () => {}, askCoach = () => {}, practice, mastery, chapterProgress, bonusXp = 0, lang = "en" }) {
+  // The chapter a recommended topic lives in, so "Start lesson" / the hero can open Practice straight at that chapter
+  // instead of dropping the student on the hub. Falls back to the subject (chapter null) when the topic isn't found.
+  const chapterForTopic = (subject, topic) => getExercises(subject, lang).find((ex) => ex.topic === topic)?.chapter ?? null;
   const xp = p.xp + bonusXp;
   // "Today's exercises": Mathematics questions picked from the student's own progress (todaysExercises.js), chosen once a day.
   const subject = OPEN_PRACTICE_SUBJECTS.find((s) => fieldSubjects(p.field, p.foreignLanguage).includes(s)) ?? null;
@@ -2950,7 +2953,7 @@ function Dashboard({ p, go, askCoach = () => {}, practice, mastery, chapterProgr
   const openExercise = (id) => {
     const e = byId.get(id);
     if (e) practiceMemory(safeStorage(), "bac", p.userId).remember(e);
-    go("practice");
+    goPractice(e ? { subject: e.subject, chapter: e.chapter ?? null, exId: id } : null);
   };
   const todayText = {
     title: t(lang, "todayTitle"), sub: t(lang, "todaySub"), caughtUp: t(lang, "todayCaughtUp"), allDone: t(lang, "todayAllDone"),
@@ -2963,7 +2966,10 @@ function Dashboard({ p, go, askCoach = () => {}, practice, mastery, chapterProgr
       {/* Hero */}
       <WelcomeHeroCard
         userName={p.name} greeting="សួស្តី" message={t(lang, "heroMessage")}
-        onStartPlan={() => go("practice")} onAskCoach={() => go("coach")} lang={lang}
+        onStartPlan={() => (isPracticeLocked(p.recommendedLesson.subject)
+          ? goPractice()
+          : goPractice({ subject: p.recommendedLesson.subject, chapter: chapterForTopic(p.recommendedLesson.subject, p.recommendedLesson.topic) }))}
+        onAskCoach={() => go("coach")} lang={lang}
       />
 
       {/* On a phone: streak and level as two cards side by side, ahead of the study plan (desktop has one combined card beside it). */}
@@ -2974,7 +2980,7 @@ function Dashboard({ p, go, askCoach = () => {}, practice, mastery, chapterProgr
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Today's exercises */}
-        <TodaysExercisesCard rows={rows} text={todayText} loading={waiting} lang={lang} onOpen={openExercise} onMore={() => go("practice")} />
+        <TodaysExercisesCard rows={rows} text={todayText} loading={waiting} lang={lang} onOpen={openExercise} onMore={() => goPractice()} />
 
         {/* Streak + XP + Level (desktop: one card beside the plan; phones show the row above instead) */}
         <div className="eai-card p-6 hidden lg:flex flex-col gap-5 justify-center">
@@ -2992,7 +2998,8 @@ function Dashboard({ p, go, askCoach = () => {}, practice, mastery, chapterProgr
           <RecommendedLessonCard
             subject={subjectLabel(p.recommendedLesson.subject, lang)} title={topicLabel(p.recommendedLesson.topic, lang)}
             description={t(lang, "targetsWeakest")} xpNote={`+${localizeNum(XP_PER_CORRECT, lang)} ${t(lang, "xpPerCorrect")}`}
-            imageUrl="/decor/math-formulas.svg" locked={recLocked} onStart={() => go("practice")}
+            imageUrl="/decor/math-formulas.svg" locked={recLocked}
+            onStart={() => goPractice({ subject: p.recommendedLesson.subject, chapter: chapterForTopic(p.recommendedLesson.subject, p.recommendedLesson.topic) })}
             onAsk={() => askCoach({ text: tf(lang, "coachSeedLocked", { subject: subjectLabel(p.recommendedLesson.subject, lang), topic: topicLabel(p.recommendedLesson.topic, lang) }), subject: p.recommendedLesson.subject })}
             lang={lang}
           />
@@ -3489,11 +3496,24 @@ const STATUS = {
 };
 const diffColor = (d) => (d === "Hard" ? "var(--ember)" : d === "Medium" ? "var(--gold)" : "var(--jade)");
 
-function Practice({ p, practice, onAnswer, onOpen, lang = "en", chapterProgress, mastery, onSubmitQuiz, formulaMastery, onSubmitFormulaMastery, errorText, askCoach = () => {} }) {
+function Practice({ p, practice, onAnswer, onOpen, lang = "en", chapterProgress, mastery, onSubmitQuiz, formulaMastery, onSubmitFormulaMastery, errorText, askCoach = () => {}, initialTarget = null, onConsumeTarget = () => {} }) {
   const memory = useMemo(() => practiceMemory(safeStorage(), "bac", p.userId), [p.userId]);
-  const [subject, setSubject] = useState(() => { const s = memory.get()?.subject; return fieldSubjects(p.field, p.foreignLanguage).includes(s) && !isPracticeLocked(s) ? s : null; });
-  if (subject) return <PracticeSubject p={p} subject={subject} memory={memory} practice={practice} onAnswer={onAnswer} onOpen={onOpen} onBack={() => setSubject(null)} lang={lang} chapterProgress={chapterProgress} mastery={mastery} onSubmitQuiz={onSubmitQuiz}
-    formulaMastery={formulaMastery} onSubmitFormulaMastery={onSubmitFormulaMastery} errorText={errorText} seedKey={String(p.userId ?? p.name ?? "")} />;
+  const isOpenSubject = (s) => fieldSubjects(p.field, p.foreignLanguage).includes(s) && !isPracticeLocked(s);
+  // A deep-link target (from the dashboard) opens its subject straight away; with no target we stay on the hub and
+  // never auto-dive from the remembered position — the hub offers an explicit Resume card instead.
+  const [subject, setSubject] = useState(() => (initialTarget?.subject && isOpenSubject(initialTarget.subject) ? initialTarget.subject : null));
+  const [targetChapter, setTargetChapter] = useState(() => initialTarget?.chapter ?? null);
+  useEffect(() => { if (initialTarget) onConsumeTarget(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- consumed once on mount
+
+  if (subject) return <PracticeSubject p={p} subject={subject} memory={memory} practice={practice} onAnswer={onAnswer} onOpen={onOpen} onBack={() => { setSubject(null); setTargetChapter(null); }} lang={lang} chapterProgress={chapterProgress} mastery={mastery} onSubmitQuiz={onSubmitQuiz}
+    formulaMastery={formulaMastery} onSubmitFormulaMastery={onSubmitFormulaMastery} errorText={errorText} seedKey={String(p.userId ?? p.name ?? "")} initialChapter={targetChapter} onConsumeInitialChapter={() => setTargetChapter(null)} />;
+
+  // The Math hub: what to resume (a remembered position in an open subject that still has unfinished work), then Browse.
+  const mem = memory.get();
+  const resume = mem && isOpenSubject(mem.subject) && getExercises(mem.subject, lang).some((ex) => !isExerciseDone(practice[ex.id]))
+    ? { subject: mem.subject, chapter: mem.chapter,
+        chapterLabel: mem.chapter ? (lang === "km" ? getExercises(mem.subject, lang).find((ex) => ex.chapter === mem.chapter)?.chapterKm || mem.chapter : mem.chapter) : null }
+    : null;
 
   return (
     <div className="space-y-5 eai-rise">
@@ -3501,6 +3521,20 @@ function Practice({ p, practice, onAnswer, onOpen, lang = "en", chapterProgress,
         <h2 className={`eai-display text-2xl font-extrabold ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "practiceTitle")}</h2>
         <p className={`eai-muted text-sm mt-1 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "practiceDesc")}</p>
       </div>
+
+      {resume && (
+        <button onClick={() => setSubject(resume.subject)}
+          className="eai-card eai-tile eai-focus w-full text-left flex items-center gap-3" style={{ borderColor: "color-mix(in srgb, var(--primary) 35%, var(--line))" }}>
+          <div className="grid place-items-center rounded-xl flex-shrink-0" style={{ width: 42, height: 42, background: "var(--primary-soft)" }}><RotateCcw size={20} style={{ color: "var(--primary)" }} /></div>
+          <div className="min-w-0 flex-1">
+            <p className={`text-sm font-bold ${lang === "km" ? "eai-km" : ""}`} style={{ color: "var(--primary)" }}>{t(lang, "resumePractice")}</p>
+            <p className={`text-xs eai-muted truncate ${lang === "km" ? "eai-km" : ""}`}>{subjectLabel(resume.subject, lang)}{resume.chapterLabel ? ` · ${resume.chapterLabel}` : ""}</p>
+          </div>
+          <ChevronRight size={18} className="eai-muted flex-shrink-0" />
+        </button>
+      )}
+
+      <p className={`text-xs font-bold uppercase tracking-wide eai-muted -mb-1 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "browsePractice")}</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {/* Open subjects first; locked ones follow. A locked subject has no in-app practice yet, so instead
             of a dead greyed-out tile it stays tappable and routes to the AI coach (seeded with a question
@@ -3602,7 +3636,7 @@ function ContinueButton({ list, session, doneN, lang }) {
 /* Chapter subjects also offer each chapter's Master Quiz. `chapterProgress(subject)` is what the server (or this session) knows
    about the quizzes, or null while that is not known; `mastery` is the topic-mastery store (for Test out); `onSubmitQuiz` sends
    a finished quiz to be graded (see submitChapterQuiz in App). */
-function PracticeSubject({ p, subject, memory, practice, onAnswer, onOpen, onBack, lang = "en", chapterProgress, mastery, onSubmitQuiz, formulaMastery, onSubmitFormulaMastery, errorText, seedKey = "" }) {
+function PracticeSubject({ p, subject, memory, practice, onAnswer, onOpen, onBack, lang = "en", chapterProgress, mastery, onSubmitQuiz, formulaMastery, onSubmitFormulaMastery, errorText, seedKey = "", initialChapter = null, onConsumeInitialChapter = () => {} }) {
   const fullList = getExercises(subject, lang);
   // Subjects whose bank entries carry a chapter (currently History, Biology, Physics, Chemistry, Mathematics) get an extra
   // chapter-picker step before the exercise list; every other subject is unaffected.
@@ -3624,7 +3658,9 @@ function PracticeSubject({ p, subject, memory, practice, onAnswer, onOpen, onBac
       formulaMasteryMastered: Boolean(formulaMasteryFromServer(fmSubject, r.key)?.mastered),
     }))
     : [];
-  const [pickedChapter, setChapter] = useState(() => { const s = memory.get(); return s?.subject === subject ? s.chapter : null; });
+  // A deep-linked chapter (from a dashboard recommendation) opens straight away; otherwise fall back to the remembered one.
+  const [pickedChapter, setChapter] = useState(() => { if (initialChapter != null) return initialChapter; const s = memory.get(); return s?.subject === subject ? s.chapter : null; });
+  useEffect(() => { if (initialChapter != null) onConsumeInitialChapter(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- consumed once on mount
   // The quick Formula drill: review, not progress — open for any chapter, even a locked one, and closed
   // without touching `pickedChapter` or anything saved.
   const [drillChapter, setDrillChapter] = useState(null);
@@ -7682,6 +7718,7 @@ const STRINGS = {
     // Practice
     practiceTitle: "Practice & mock exams",
     practiceDesc: "Pick a subject. Every exercise is auto-corrected with an explanation and the formula to use, and you can mark each one Pending, In progress, or Completed.",
+    resumePractice: "Resume where you left off", browsePractice: "Browse practice",
     focusArea: "Focus area", exercisesAutoGraded: "exercises · auto-graded", completedWord: "completed",
     allSubjects: "All subjects", allChapters: "All chapters", chooseChapterDesc: "Choose a chapter to see its exercises.", exercisesWord: "exercises", reviewWord: "Review", solveWord: "Solve",
     formulaQuizHeading: "Formula quiz — start here", formulaQuizHint: "Short questions on this lesson's formulas. Get comfortable with them first, then move on to the practice problems below.", practiceProblemsHeading: "Practice problems",
@@ -7948,6 +7985,7 @@ const STRINGS = {
     // Practice
     practiceTitle: "លំហាត់អនុវត្ត និងតេស្តសាកល្បង",
     practiceDesc: "ជ្រើសរើសមុខវិជ្ជាមួយ។ លំហាត់នីមួយៗត្រូវបានកែដោយស្វ័យប្រវត្តិជាមួយការពន្យល់ និងរូបមន្តត្រូវប្រើ ហើយអ្នកអាចសម្គាល់វាថា កំពុងរង់ចាំ កំពុងធ្វើ ឬបានបញ្ចប់។",
+    resumePractice: "បន្តពីកន្លែងដែលអ្នកបានឈប់", browsePractice: "រកមើលលំហាត់",
     focusArea: "ផ្នែកត្រូវផ្តោត", exercisesAutoGraded: "លំហាត់ · ដាក់ពិន្ទុស្វ័យប្រវត្តិ", completedWord: "បានបញ្ចប់",
     allSubjects: "មុខវិជ្ជាទាំងអស់", allChapters: "ជំពូកទាំងអស់", chooseChapterDesc: "ជ្រើសរើសជំពូកមួយ ដើម្បីមើលលំហាត់របស់វា។", exercisesWord: "លំហាត់", reviewWord: "ពិនិត្យឡើងវិញ", solveWord: "ដោះស្រាយ",
     formulaQuizHeading: "កម្រងសំណួររូបមន្ត — ចាប់ផ្តើមពីទីនេះ", formulaQuizHint: "សំណួរខ្លីៗអំពីរូបមន្តនៃមេរៀននេះ។ ហាត់ឱ្យចេះច្បាស់សិន រួចទើបបន្តទៅលំហាត់អនុវត្តខាងក្រោម។", practiceProblemsHeading: "លំហាត់អនុវត្ត",
@@ -8217,6 +8255,9 @@ export default function App() {
   const [uniPractice, setUniPractice] = useState(saved?.uniPractice ?? {}); // same shape as practice, university-track quiz attempts (exercise ids prefixed "uni:" so they never collide with practice's ids)
   const [uniPracticeTarget, setUniPracticeTarget] = useState(null); // course id to deep-link straight into when the Hub links to a specific course — consumed once by UniversityPractice
   const [coachSeed, setCoachSeed] = useState(null); // { text, subject } to open the coach with a question pre-filled (e.g. a locked subject's "Ask the AI coach") — consumed once by Coach
+  // { subject, chapter?, exId? } to open BAC Practice straight at a chapter/question when the dashboard links to specific work
+  // (recommended lesson, today's exercise, a weak subject). No target = tapping the Practice tab = the Math hub, not an auto-dive.
+  const [bacPracticeTarget, setBacPracticeTarget] = useState(null);
   const [plan, setPlan] = useState(saved?.plan ?? []);
   const [bonusXp, setBonusXp] = useState(saved?.bonusXp ?? 0);
   const [chapterQuiz, setChapterQuiz] = useState(saved?.chapterQuiz ?? {}); // browser-only: Master Quiz results { [subject]: { [chapterKey]: result } } (chapterProgress.js)
@@ -8246,6 +8287,8 @@ export default function App() {
   const chaptersRun = useRef(0);                      // which GET /chapters is the latest, so a slow old answer cannot overwrite a newer one
   const formulaMasteryRun = useRef(0);                // same staleness guard as chaptersRun, for GET /formula-mastery
   const go = (t) => setTab(t);
+  // Open BAC Practice at specific work: pass { subject, chapter?, exId? } to deep-link, or nothing to land on the Math hub.
+  const goPractice = (target = null) => { setBacPracticeTarget(target); go("practice"); };
 
   // Returning user (a profile already existed in localStorage) — briefly greet them, then fade out.
   useEffect(() => {
@@ -8885,11 +8928,12 @@ export default function App() {
   // On a phone the same items go in a bottom bar (the main pages) and a More sheet (the rest); see mobileNav.js.
   const mobileNav = splitMobileNav(navItems);
   const view = {
-    dashboard: <Dashboard p={p} go={go} askCoach={(seed) => { setCoachSeed(seed); go("coach"); }} practice={practice} mastery={topicMastery} chapterProgress={chapterProgressFor} bonusXp={bonusXp} lang={lang} />,
+    dashboard: <Dashboard p={p} go={go} goPractice={goPractice} askCoach={(seed) => { setCoachSeed(seed); go("coach"); }} practice={practice} mastery={topicMastery} chapterProgress={chapterProgressFor} bonusXp={bonusXp} lang={lang} />,
     browse: <Browse p={p} lang={lang} exam={exam} tr={tr} paperGate={paperGate} onGoPractice={() => go("practice")} />,
     schoolReport: <SchoolReportPage report={exam.report()} lang={lang} tr={tr} onLoadSample={exam.loadSample} onClearSample={exam.clearSample} />,
     practice: <Practice p={p} practice={practice} onAnswer={handleAnswer} onOpen={handleOpen} lang={lang} chapterProgress={chapterProgressFor} mastery={topicMastery} onSubmitQuiz={submitChapterQuiz}
-      formulaMastery={formulaMasteryFor} onSubmitFormulaMastery={submitFormulaMasteryQuiz} errorText={(code, retryAfter) => apiErrorText(lang, code, retryAfter)} askCoach={(seed) => { setCoachSeed(seed); go("coach"); }} />,
+      formulaMastery={formulaMasteryFor} onSubmitFormulaMastery={submitFormulaMasteryQuiz} errorText={(code, retryAfter) => apiErrorText(lang, code, retryAfter)} askCoach={(seed) => { setCoachSeed(seed); go("coach"); }}
+      initialTarget={bacPracticeTarget} onConsumeTarget={() => setBacPracticeTarget(null)} />,
     exercises: <Exercises api={api} lang={lang} tr={tr} />,
     adminStats: isAdmin(profile) ? <AdminStats api={api} lang={lang} tr={tr} /> : null,
     adminExercises: isAdmin(profile) ? <AdminExercises api={api} lang={lang} tr={tr} /> : null,
