@@ -40,6 +40,7 @@ import { PROB_8_1 } from "./mathematics/probability.js";
 import { VECTORS_9_1 } from "./mathematics/vectors.js";
 import { FORMULA_DRILLS } from "./mathematics/formulaDrills.js";
 import { FORMULA_MASTERY } from "./mathematics/formulaMastery.js";
+import { FORMULA_SHEET_EXTRAS } from "./mathematics/formulaSheetExtras.js";
 
 const BANK = [
   ...INDUCTION_1_1, ...SEQUENCES_1_2, ...LIMITS_1_3,
@@ -49,6 +50,7 @@ const BANK = [
   ...CONICS_6_1, ...DIFFEQ_7_1, ...PROB_8_1, ...VECTORS_9_1,
   ...FORMULA_DRILLS,
   ...FORMULA_MASTERY,
+  ...FORMULA_SHEET_EXTRAS,
 ];
 
 export const MATHEMATICS_EXERCISES = BANK.map((e) => ({ ...e, chapterOrder: CHAPTER_ORDER[e.chapter] }));

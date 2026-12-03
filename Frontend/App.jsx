@@ -1202,9 +1202,12 @@ ${riderKeyframesCss("eai-rider-go")}
 .eai-ex-say .eai-tail-side{ display:none; }
 .eai-ex-card{ flex:1; min-width:0; background:var(--card); border:2px solid color-mix(in srgb, var(--primary) 28%, var(--line)); border-radius:26px; padding:24px; box-shadow:var(--shadow); }
 .eai-ex-qlabel{ font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--primary); }
-.eai-ex-question{ font-size:19px; font-weight:800; margin:6px 0 18px; line-height:1.35; }
+.eai-ex-question{ font-size:19px; font-weight:800; margin:6px 0 18px; line-height:1.35; overflow-wrap:anywhere; }
 .eai-ex-options{ display:flex; flex-direction:column; gap:10px; }
 .eai-ex-option{ width:100%; text-align:left; padding:14px 18px; border-radius:16px; font-size:14px; font-weight:600; display:flex; align-items:center; justify-content:space-between; gap:10px; transition:border-color .12s ease, background .12s ease, transform .1s ease; }
+/* The label is a flex child so a long, space-less answer (a formula like u'·e^(u(x))) wraps inside the
+   row instead of forcing the card wider than a phone screen; the result icon keeps its place at the end. */
+.eai-ex-option-text{ flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
 .eai-ex-option:active:not(:disabled){ transform:translateY(1px); }
 @media (max-width:640px){
   .eai-ex-layout{ flex-direction:column; align-items:center; }
@@ -3764,7 +3767,7 @@ function PracticeSubject({ p, subject, memory, practice, onAnswer, onOpen, onBac
     <div className="space-y-5 eai-rise">
       <button onClick={backToList} className={`eai-focus flex items-center gap-1 text-sm eai-muted ${lang === "km" ? "eai-km" : ""}`}><ChevronLeft size={16} /> {hasChapters ? t(lang, "allChapters") : t(lang, "allSubjects")}</button>
       <div className="eai-card">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className={`eai-display text-2xl font-extrabold ${lang === "km" ? "eai-km" : ""}`}>{hasChapters ? chapterLabel(chapter) : subjectLabel(subject, lang)}</h2>
@@ -3806,8 +3809,8 @@ function PracticeSubject({ p, subject, memory, practice, onAnswer, onOpen, onBac
             <div className="eai-card flex flex-wrap items-center gap-3">
               <div className="grid place-items-center rounded-xl flex-shrink-0 eai-display font-bold" style={{ width: 36, height: 36, background: "var(--bg-soft)", color: "var(--muted)" }}>{setIndexes(list, i).indexOf(i) + 1}</div>
               <div className="min-w-0 flex-1" style={{ minWidth: 180 }}>
-                <p className="text-sm font-semibold truncate">{ex.prompt}</p>
-                <div className="flex items-center gap-2 mt-1">
+                <p className="text-sm font-semibold break-words sm:truncate">{ex.prompt}</p>
+                <div className="flex flex-wrap items-center gap-2 mt-1">
                   <span className={`text-xs px-2 py-0.5 rounded-full eai-soft eai-muted ${lang === "km" ? "eai-km" : ""}`}>{topicLabel(ex.topic, lang)}</span>
                   <span className="text-xs font-semibold" style={{ color: diffColor(ex.difficulty) }}>{ex.difficulty}</span>
                   <span className={`text-xs font-semibold flex items-center gap-1 ${lang === "km" ? "eai-km" : ""}`} style={{ color: st.color }}><st.icon size={12} /> {lang === "km" ? t(lang, `status_${status}`) : st.label}</span>
@@ -3925,7 +3928,7 @@ function ExercisePlayer({ ex, entry, subject, index, total, progress, isRetry = 
                   <button key={opt} disabled={submitted} onClick={() => setChoice(opt)}
                     className="eai-ex-option eai-focus"
                     style={{ background: bg, border: `1.5px solid ${bd}`, color: col, cursor: submitted ? "default" : "pointer" }}>
-                    {opt}
+                    <span className="eai-ex-option-text">{opt}</span>
                     {submitted && isAnswer && <CheckCircle2 size={17} />}
                     {submitted && chosen && !isAnswer && <XCircle size={17} />}
                   </button>
@@ -4145,7 +4148,7 @@ function UniversityPracticeCourse({ course, major, memory, uniPractice, onAnswer
     <div className="space-y-5 eai-rise">
       <button onClick={onBack} className={`eai-focus flex items-center gap-1 text-sm eai-muted ${lang === "km" ? "eai-km" : ""}`}><ChevronLeft size={16} /> {t(lang, "allSubjects")}</button>
       <div className="eai-card">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="eai-display text-2xl font-extrabold">{courseTitle}</h2>
@@ -4166,8 +4169,8 @@ function UniversityPracticeCourse({ course, major, memory, uniPractice, onAnswer
             <div key={ex.id} className="eai-card flex flex-wrap items-center gap-3">
               <div className="grid place-items-center rounded-xl flex-shrink-0 eai-display font-bold" style={{ width: 36, height: 36, background: "var(--bg-soft)", color: "var(--muted)" }}>{setIndexes(list, i).indexOf(i) + 1}</div>
               <div className="min-w-0 flex-1" style={{ minWidth: 180 }}>
-                <p className="text-sm font-semibold truncate">{ex.prompt}</p>
-                <div className="flex items-center gap-2 mt-1">
+                <p className="text-sm font-semibold break-words sm:truncate">{ex.prompt}</p>
+                <div className="flex flex-wrap items-center gap-2 mt-1">
                   <span className={`text-xs px-2 py-0.5 rounded-full eai-soft eai-muted ${lang === "km" ? "eai-km" : ""}`}>{topicLabel(ex.topic, lang)}</span>
                   <span className="text-xs font-semibold" style={{ color: diffColor(ex.difficulty) }}>{ex.difficulty}</span>
                   <span className={`text-xs font-semibold flex items-center gap-1 ${lang === "km" ? "eai-km" : ""}`} style={{ color: st.color }}><st.icon size={12} /> {lang === "km" ? t(lang, `status_${status}`) : st.label}</span>
@@ -5076,7 +5079,7 @@ function LeaderboardCard({ leaderboard, lang = "en" }) {
   );
 }
 
-function Progress({ p, practice = {}, bonusXp = 0, lang = "en", weeklyStudyHours = [], leaderboard = null }) {
+function Progress({ p, practice = {}, bonusXp = 0, lang = "en", weeklyStudyHours = [], leaderboard = null, askCoach = () => {}, onPractice = () => {} }) {
   const xp = p.xp + bonusXp;
   const [openSubject, setOpenSubject] = useState(null);
   const weeklyTotalHours = weeklyStudyHours.reduce((sum, x) => sum + x.h, 0);
@@ -5182,6 +5185,55 @@ function Progress({ p, practice = {}, bonusXp = 0, lang = "en", weeklyStudyHours
           </div>
         </div>
       </div>
+
+      {/* What's moving your score — names the specific topics behind the readiness estimate and gives one
+          concrete next step (practice if the subject is open, else the AI coach), so the number isn't a
+          black box. Hidden until there's at least one assessed topic to talk about. */}
+      {(() => {
+        const assessed = p.subjects.flatMap((s) => s.topics.filter((tp) => tp.score != null).map((tp) => ({ t: tp.t, subject: s.s, score: tp.score })));
+        if (!assessed.length) return null;
+        const drags = [...assessed].sort((a, b) => a.score - b.score).filter((x) => x.score < 75).slice(0, 3);
+        const strengths = [...assessed].sort((a, b) => b.score - a.score).filter((x) => x.score >= 75).slice(0, 2);
+        const next = p.recommendedLesson;
+        const nextLocked = next && isPracticeLocked(next.subject);
+        const TopicRow = ({ x }) => (
+          <div className="flex items-center gap-2 mt-2">
+            <span className={`text-xs font-medium truncate ${lang === "km" ? "eai-km" : ""}`} style={{ width: 96 }}>{topicLabel(x.t, lang)}</span>
+            <span className={`text-[11px] eai-muted truncate flex-1 ${lang === "km" ? "eai-km" : ""}`}>{subjectLabel(x.subject, lang)}</span>
+            <div className="w-14 h-1.5 rounded-full eai-soft overflow-hidden"><div className="h-full rounded-full" style={{ width: `${x.score}%`, background: LEVEL_COLOR[masteryLevel(x.score)] }} /></div>
+            <span className="text-xs font-bold w-8 text-right eai-display">{localizeNum(x.score, lang)}%</span>
+          </div>
+        );
+        return (
+          <div className="eai-card">
+            <CardHead title={t(lang, "whatsMoving")} />
+            <p className={`text-xs eai-muted -mt-2 mb-4 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "whatsMovingDesc")}</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
+              <div>
+                <p className={`text-xs font-bold uppercase tracking-wide ${lang === "km" ? "eai-km" : ""}`} style={{ color: "var(--ember)" }}>{t(lang, "biggestDrags")}</p>
+                {drags.length ? drags.map((x) => <TopicRow key={`${x.subject}-${x.t}`} x={x} />) : <p className={`text-xs eai-muted mt-2 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "allTopicsStrong")}</p>}
+              </div>
+              <div>
+                <p className={`text-xs font-bold uppercase tracking-wide ${lang === "km" ? "eai-km" : ""}`} style={{ color: "var(--jade)" }}>{t(lang, "yourStrengths")}</p>
+                {strengths.length ? strengths.map((x) => <TopicRow key={`${x.subject}-${x.t}`} x={x} />) : <p className={`text-xs eai-muted mt-2 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "buildStrengthsHint")}</p>}
+              </div>
+            </div>
+            {next && (
+              <div className="mt-5 flex items-center justify-between gap-3 p-3 rounded-2xl eai-soft">
+                <div className="min-w-0">
+                  <p className={`text-xs eai-muted ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "yourNextStep")}</p>
+                  <p className={`text-sm font-semibold truncate ${lang === "km" ? "eai-km" : ""}`}>{subjectLabel(next.subject, lang)} · {topicLabel(next.topic, lang)}</p>
+                </div>
+                <button
+                  onClick={() => (nextLocked ? askCoach({ text: tf(lang, "coachSeedLocked", { subject: subjectLabel(next.subject, lang), topic: topicLabel(next.topic, lang) }), subject: next.subject }) : onPractice())}
+                  className={`eai-focus text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1 flex-shrink-0 ${lang === "km" ? "eai-km" : ""}`} style={{ background: "var(--primary)", color: "#fff" }}>
+                  {nextLocked ? <><Sparkles size={13} /> {t(lang, "askTheCoach")}</> : <>{t(lang, "startLesson")} <ArrowRight size={13} /></>}
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       <LeaderboardCard leaderboard={leaderboard} lang={lang} />
 
@@ -7612,6 +7664,10 @@ const STRINGS = {
     coachSeedLocked: "I'm studying {subject} ({topic}) for the BAC II exam. Practice questions for this subject aren't in the app yet — can you teach me this topic and give me a few practice questions to try?",
     coachSeedSubject: "I'm studying {subject} for the BAC II exam. Practice questions for this subject aren't in the app yet — can you help me study it and give me some practice questions to try?",
     practiceComingSoonShort: "In-app practice coming soon",
+    whatsMoving: "What's moving your score", whatsMovingDesc: "The specific topics raising and lowering your readiness estimate right now.",
+    biggestDrags: "Focus here first", yourStrengths: "Your strengths", yourNextStep: "Your next step",
+    allTopicsStrong: "Every topic you've practiced is at Proficient or above — strong work.",
+    buildStrengthsHint: "Keep practicing to build a topic up to strength.",
     diagBridgeNote: "Practice for {subjects} is coming soon. Until then, your AI coach can help you study these now.",
     exploreSharpen: "Sharpen your weak subjects", exploreBrowseMajors: "Browse majors & entrance prep", exploreStats: "Your full stats & analytics",
     exploreBrowsePast: "Official past exam papers by year",
@@ -7874,6 +7930,10 @@ const STRINGS = {
     coachSeedLocked: "ខ្ញុំកំពុងសិក្សា {subject} ({topic}) សម្រាប់ការប្រឡងបាក់ឌុប។ សំណួរអនុវត្តសម្រាប់មុខវិជ្ជានេះមិនទាន់មាននៅក្នុងកម្មវិធីនៅឡើយ — តើអ្នកអាចបង្រៀនខ្ញុំអំពីប្រធានបទនេះ និងផ្តល់សំណួរអនុវត្តពីរបីដើម្បីសាកល្បងបានទេ?",
     coachSeedSubject: "ខ្ញុំកំពុងសិក្សា {subject} សម្រាប់ការប្រឡងបាក់ឌុប។ សំណួរអនុវត្តសម្រាប់មុខវិជ្ជានេះមិនទាន់មាននៅក្នុងកម្មវិធីនៅឡើយ — តើអ្នកអាចជួយខ្ញុំសិក្សាវា និងផ្តល់សំណួរអនុវត្តខ្លះដើម្បីសាកល្បងបានទេ?",
     practiceComingSoonShort: "ការអនុវត្តក្នុងកម្មវិធីនឹងមកដល់ឆាប់ៗ",
+    whatsMoving: "អ្វីកំពុងផ្លាស់ប្តូរពិន្ទុរបស់អ្នក", whatsMovingDesc: "ប្រធានបទជាក់លាក់ដែលបង្កើន និងបន្ថយការប៉ាន់ស្មានភាពត្រៀមខ្លួនរបស់អ្នកឥឡូវនេះ។",
+    biggestDrags: "ផ្តោតលើទីនេះមុនគេ", yourStrengths: "ចំណុចខ្លាំងរបស់អ្នក", yourNextStep: "ជំហានបន្ទាប់របស់អ្នក",
+    allTopicsStrong: "គ្រប់ប្រធានបទដែលអ្នកបានអនុវត្តគឺនៅកម្រិតជំនាញ ឬខ្ពស់ជាង — ល្អណាស់។",
+    buildStrengthsHint: "បន្តអនុវត្តដើម្បីបង្កើនប្រធានបទឱ្យក្លាយជាចំណុចខ្លាំង។",
     diagBridgeNote: "ការអនុវត្តសម្រាប់ {subjects} នឹងមកដល់ឆាប់ៗ។ មុនពេលនោះ គ្រូបង្វឹក AI របស់អ្នកអាចជួយអ្នកសិក្សាមុខវិជ្ជាទាំងនេះបានឥឡូវនេះ។",
     exploreSharpen: "ពង្រឹងមុខវិជ្ជាខ្សោយរបស់អ្នក", exploreBrowseMajors: "រកមើលជំនាញ និងការត្រៀមប្រឡងចូល", exploreStats: "ស្ថិតិ និងការវិភាគពេញលេញរបស់អ្នក",
     exploreBrowsePast: "ក្រដាសប្រឡងផ្លូវការតាមឆ្នាំ",
@@ -8844,7 +8904,7 @@ export default function App() {
       onSaveDetails={handleSaveDetails} onChangePassword={handleChangePassword}
       onRequestResetCode={handleRequestResetCode} onConfirmResetCode={handleConfirmResetCode} />,
     coach: <Coach p={p} lang={lang} userKey={userKeyOf(profile)} onUpgrade={() => go("super")} initialSeed={coachSeed} onConsumeSeed={() => setCoachSeed(null)} />,
-    progress: isUniProfile ? <UniversityProgress p={p} lang={lang} leaderboard={leaderboard} /> : <Progress p={p} practice={practice} bonusXp={bonusXp} lang={lang} weeklyStudyHours={weeklyStudyHours} leaderboard={leaderboard} />,
+    progress: isUniProfile ? <UniversityProgress p={p} lang={lang} leaderboard={leaderboard} /> : <Progress p={p} practice={practice} bonusXp={bonusXp} lang={lang} weeklyStudyHours={weeklyStudyHours} leaderboard={leaderboard} askCoach={(seed) => { setCoachSeed(seed); go("coach"); }} onPractice={() => go("practice")} />,
     universityHub: <UniversityHub p={p} go={go} onPracticeCourse={(courseId) => { setUniPracticeTarget(courseId); go("uniPractice"); }} lang={lang} />,
     explore: <UniversityExplore p={p} go={go} lang={lang} />,
     scholarships: <Scholarships p={p} lang={lang} />,
