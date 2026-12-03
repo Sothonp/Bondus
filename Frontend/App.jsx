@@ -3205,7 +3205,7 @@ function Browse({ p, lang = "en", exam, tr, paperGate = () => ({ locked: false }
           const hasPaper = Boolean(pdf || images);
           const gate = paperGate(sub.s);
           return (
-            <div key={sub.s} className="eai-card eai-tile">
+            <div key={sub.s} className="eai-card eai-tile flex flex-col">
               <div className="flex items-start justify-between">
                 <SubjectIcon subject={sub.s} tile />
                 {sub.tag === "weak"
@@ -3218,6 +3218,9 @@ function Browse({ p, lang = "en", exam, tr, paperGate = () => ({ locked: false }
                 <span className="text-xs font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--bg-soft)", color: dc }}>{diffLabel(diff)}</span>
                 <span className={`text-xs eai-muted ${lang === "km" ? "eai-km" : ""}`}>{sub.m != null ? `${t(lang, "matchesLevel")} ${lang === "km" ? levelLabel(sub.level, lang) : sub.level.toLowerCase()}` : t(lang, "answerSheetReady")}</span>
               </div>
+              {/* The action area (locked notice, or the start / view / download buttons) is anchored to the bottom with
+                  mt-auto so every card in a row ends on the same line, however much the row's tallest card carries. */}
+              <div className="mt-auto">
               {gate.locked ? (
                 <PapersLock passed={gate.passed} total={gate.total} lang={lang} localize={localizeNum} onGo={onGoPractice} />
               ) : (
@@ -3250,6 +3253,7 @@ function Browse({ p, lang = "en", exam, tr, paperGate = () => ({ locked: false }
                 </div>
                 </>
               )}
+              </div>
             </div>
           );
         })}
@@ -3569,7 +3573,7 @@ function Practice({ p, practice, onAnswer, onOpen, lang = "en", chapterProgress,
             <button key={s}
               onClick={() => (locked ? askCoach({ text: tf(lang, "coachSeedSubject", { subject: subjectLabel(s, lang) }), subject: s }) : setSubject(s))}
               title={locked ? t(lang, "practiceComingSoonCoach") : undefined}
-              className="eai-card text-left eai-tile eai-focus" style={locked ? { opacity: 0.9 } : undefined}>
+              className="eai-card text-left eai-tile eai-focus flex flex-col" style={locked ? { opacity: 0.9 } : undefined}>
               <div className="flex items-center justify-between">
                 <SubjectIcon subject={s} tile />
                 {locked ? (
@@ -3579,20 +3583,25 @@ function Practice({ p, practice, onAnswer, onOpen, lang = "en", chapterProgress,
                 ) : isWeak && <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${lang === "km" ? "eai-km" : ""}`} style={{ background: "var(--ember-soft)", color: "var(--ember)" }}>{t(lang, "focusArea")}</span>}
               </div>
               <h3 className={`eai-display font-bold mt-3 ${lang === "km" ? "eai-km" : ""}`}>{subjectLabel(s, lang)}</h3>
+              {/* The footer (progress for an open subject, the coach link for a locked one) is pushed to the bottom with
+                  mt-auto, so every card in a row ends on the same line and no card is left with ragged empty space when a
+                  taller sibling (Mathematics, with its progress bar) sets the row height. */}
               {locked ? (
                 <>
                   <p className={`text-xs eai-muted mt-0.5 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "practiceComingSoonShort")}</p>
-                  <p className={`text-xs font-semibold mt-3 flex items-center gap-1 ${lang === "km" ? "eai-km" : ""}`} style={{ color: "var(--primary)" }}>
+                  <p className={`text-xs font-semibold mt-auto pt-4 flex items-center gap-1 ${lang === "km" ? "eai-km" : ""}`} style={{ color: "var(--primary)" }}>
                     <Sparkles size={13} /> {t(lang, "askTheCoach")}
                   </p>
                 </>
               ) : (
                 <>
                   <p className={`text-xs eai-muted mt-0.5 ${lang === "km" ? "eai-km" : ""}`}>{list.length} {t(lang, "exercisesAutoGraded")}</p>
-                  <div className="h-1.5 rounded-full eai-soft mt-3 overflow-hidden">
-                    <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "var(--jade)" }} />
+                  <div className="mt-auto pt-4">
+                    <div className="h-1.5 rounded-full eai-soft overflow-hidden">
+                      <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "var(--jade)" }} />
+                    </div>
+                    <p className={`text-xs eai-muted mt-1.5 ${lang === "km" ? "eai-km" : ""}`}>{doneN}/{list.length} {t(lang, "completedWord")}</p>
                   </div>
-                  <p className={`text-xs eai-muted mt-1.5 ${lang === "km" ? "eai-km" : ""}`}>{doneN}/{list.length} {t(lang, "completedWord")}</p>
                 </>
               )}
             </button>
