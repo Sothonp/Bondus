@@ -5062,7 +5062,7 @@ function LeaderboardCard({ leaderboard, lang = "en" }) {
   );
 }
 
-function Progress({ p, practice = {}, bonusXp = 0, lang = "en", weeklyStudyHours = [], leaderboard = null }) {
+function Progress({ p, practice = {}, bonusXp = 0, lang = "en", weeklyStudyHours = [], leaderboard = null, askCoach = () => {}, onPractice = () => {} }) {
   const xp = p.xp + bonusXp;
   const [openSubject, setOpenSubject] = useState(null);
   const weeklyTotalHours = weeklyStudyHours.reduce((sum, x) => sum + x.h, 0);
@@ -5168,6 +5168,55 @@ function Progress({ p, practice = {}, bonusXp = 0, lang = "en", weeklyStudyHours
           </div>
         </div>
       </div>
+
+      {/* What's moving your score — names the specific topics behind the readiness estimate and gives one
+          concrete next step (practice if the subject is open, else the AI coach), so the number isn't a
+          black box. Hidden until there's at least one assessed topic to talk about. */}
+      {(() => {
+        const assessed = p.subjects.flatMap((s) => s.topics.filter((tp) => tp.score != null).map((tp) => ({ t: tp.t, subject: s.s, score: tp.score })));
+        if (!assessed.length) return null;
+        const drags = [...assessed].sort((a, b) => a.score - b.score).filter((x) => x.score < 75).slice(0, 3);
+        const strengths = [...assessed].sort((a, b) => b.score - a.score).filter((x) => x.score >= 75).slice(0, 2);
+        const next = p.recommendedLesson;
+        const nextLocked = next && isPracticeLocked(next.subject);
+        const TopicRow = ({ x }) => (
+          <div className="flex items-center gap-2 mt-2">
+            <span className={`text-xs font-medium truncate ${lang === "km" ? "eai-km" : ""}`} style={{ width: 96 }}>{topicLabel(x.t, lang)}</span>
+            <span className={`text-[11px] eai-muted truncate flex-1 ${lang === "km" ? "eai-km" : ""}`}>{subjectLabel(x.subject, lang)}</span>
+            <div className="w-14 h-1.5 rounded-full eai-soft overflow-hidden"><div className="h-full rounded-full" style={{ width: `${x.score}%`, background: LEVEL_COLOR[masteryLevel(x.score)] }} /></div>
+            <span className="text-xs font-bold w-8 text-right eai-display">{localizeNum(x.score, lang)}%</span>
+          </div>
+        );
+        return (
+          <div className="eai-card">
+            <CardHead title={t(lang, "whatsMoving")} />
+            <p className={`text-xs eai-muted -mt-2 mb-4 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "whatsMovingDesc")}</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
+              <div>
+                <p className={`text-xs font-bold uppercase tracking-wide ${lang === "km" ? "eai-km" : ""}`} style={{ color: "var(--ember)" }}>{t(lang, "biggestDrags")}</p>
+                {drags.length ? drags.map((x) => <TopicRow key={`${x.subject}-${x.t}`} x={x} />) : <p className={`text-xs eai-muted mt-2 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "allTopicsStrong")}</p>}
+              </div>
+              <div>
+                <p className={`text-xs font-bold uppercase tracking-wide ${lang === "km" ? "eai-km" : ""}`} style={{ color: "var(--jade)" }}>{t(lang, "yourStrengths")}</p>
+                {strengths.length ? strengths.map((x) => <TopicRow key={`${x.subject}-${x.t}`} x={x} />) : <p className={`text-xs eai-muted mt-2 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "buildStrengthsHint")}</p>}
+              </div>
+            </div>
+            {next && (
+              <div className="mt-5 flex items-center justify-between gap-3 p-3 rounded-2xl eai-soft">
+                <div className="min-w-0">
+                  <p className={`text-xs eai-muted ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "yourNextStep")}</p>
+                  <p className={`text-sm font-semibold truncate ${lang === "km" ? "eai-km" : ""}`}>{subjectLabel(next.subject, lang)} · {topicLabel(next.topic, lang)}</p>
+                </div>
+                <button
+                  onClick={() => (nextLocked ? askCoach({ text: tf(lang, "coachSeedLocked", { subject: subjectLabel(next.subject, lang), topic: topicLabel(next.topic, lang) }), subject: next.subject }) : onPractice())}
+                  className={`eai-focus text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1 flex-shrink-0 ${lang === "km" ? "eai-km" : ""}`} style={{ background: "var(--primary)", color: "#fff" }}>
+                  {nextLocked ? <><Sparkles size={13} /> {t(lang, "askTheCoach")}</> : <>{t(lang, "startLesson")} <ArrowRight size={13} /></>}
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       <LeaderboardCard leaderboard={leaderboard} lang={lang} />
 
@@ -7596,6 +7645,10 @@ const STRINGS = {
     toLevel: "XP to Level", targetsWeakest: "targets your weakest topic",
     askTheCoach: "Ask the AI coach", practiceComingSoonCoach: "Practice for this subject is coming soon — your AI coach can help you with it now.",
     coachSeedLocked: "I'm studying {subject} ({topic}) for the BAC II exam. Practice questions for this subject aren't in the app yet — can you teach me this topic and give me a few practice questions to try?",
+    whatsMoving: "What's moving your score", whatsMovingDesc: "The specific topics raising and lowering your readiness estimate right now.",
+    biggestDrags: "Focus here first", yourStrengths: "Your strengths", yourNextStep: "Your next step",
+    allTopicsStrong: "Every topic you've practiced is at Proficient or above — strong work.",
+    buildStrengthsHint: "Keep practicing to build a topic up to strength.",
     diagBridgeNote: "Practice for {subjects} is coming soon. Until then, your AI coach can help you study these now.",
     exploreSharpen: "Sharpen your weak subjects", exploreBrowseMajors: "Browse majors & entrance prep", exploreStats: "Your full stats & analytics",
     exploreBrowsePast: "Official past exam papers by year",
@@ -7856,6 +7909,10 @@ const STRINGS = {
     toLevel: "XP ទៅកម្រិត", targetsWeakest: "ផ្តោតលើប្រធានបទខ្សោយបំផុតរបស់អ្នក",
     askTheCoach: "សួរគ្រូបង្វឹក AI", practiceComingSoonCoach: "ការអនុវត្តសម្រាប់មុខវិជ្ជានេះនឹងមកដល់ឆាប់ៗ — គ្រូបង្វឹក AI របស់អ្នកអាចជួយអ្នកបានឥឡូវនេះ។",
     coachSeedLocked: "ខ្ញុំកំពុងសិក្សា {subject} ({topic}) សម្រាប់ការប្រឡងបាក់ឌុប។ សំណួរអនុវត្តសម្រាប់មុខវិជ្ជានេះមិនទាន់មាននៅក្នុងកម្មវិធីនៅឡើយ — តើអ្នកអាចបង្រៀនខ្ញុំអំពីប្រធានបទនេះ និងផ្តល់សំណួរអនុវត្តពីរបីដើម្បីសាកល្បងបានទេ?",
+    whatsMoving: "អ្វីកំពុងផ្លាស់ប្តូរពិន្ទុរបស់អ្នក", whatsMovingDesc: "ប្រធានបទជាក់លាក់ដែលបង្កើន និងបន្ថយការប៉ាន់ស្មានភាពត្រៀមខ្លួនរបស់អ្នកឥឡូវនេះ។",
+    biggestDrags: "ផ្តោតលើទីនេះមុនគេ", yourStrengths: "ចំណុចខ្លាំងរបស់អ្នក", yourNextStep: "ជំហានបន្ទាប់របស់អ្នក",
+    allTopicsStrong: "គ្រប់ប្រធានបទដែលអ្នកបានអនុវត្តគឺនៅកម្រិតជំនាញ ឬខ្ពស់ជាង — ល្អណាស់។",
+    buildStrengthsHint: "បន្តអនុវត្តដើម្បីបង្កើនប្រធានបទឱ្យក្លាយជាចំណុចខ្លាំង។",
     diagBridgeNote: "ការអនុវត្តសម្រាប់ {subjects} នឹងមកដល់ឆាប់ៗ។ មុនពេលនោះ គ្រូបង្វឹក AI របស់អ្នកអាចជួយអ្នកសិក្សាមុខវិជ្ជាទាំងនេះបានឥឡូវនេះ។",
     exploreSharpen: "ពង្រឹងមុខវិជ្ជាខ្សោយរបស់អ្នក", exploreBrowseMajors: "រកមើលជំនាញ និងការត្រៀមប្រឡងចូល", exploreStats: "ស្ថិតិ និងការវិភាគពេញលេញរបស់អ្នក",
     exploreBrowsePast: "ក្រដាសប្រឡងផ្លូវការតាមឆ្នាំ",
@@ -8826,7 +8883,7 @@ export default function App() {
       onSaveDetails={handleSaveDetails} onChangePassword={handleChangePassword}
       onRequestResetCode={handleRequestResetCode} onConfirmResetCode={handleConfirmResetCode} />,
     coach: <Coach p={p} lang={lang} userKey={userKeyOf(profile)} onUpgrade={() => go("super")} initialSeed={coachSeed} onConsumeSeed={() => setCoachSeed(null)} />,
-    progress: isUniProfile ? <UniversityProgress p={p} lang={lang} leaderboard={leaderboard} /> : <Progress p={p} practice={practice} bonusXp={bonusXp} lang={lang} weeklyStudyHours={weeklyStudyHours} leaderboard={leaderboard} />,
+    progress: isUniProfile ? <UniversityProgress p={p} lang={lang} leaderboard={leaderboard} /> : <Progress p={p} practice={practice} bonusXp={bonusXp} lang={lang} weeklyStudyHours={weeklyStudyHours} leaderboard={leaderboard} askCoach={(seed) => { setCoachSeed(seed); go("coach"); }} onPractice={() => go("practice")} />,
     universityHub: <UniversityHub p={p} go={go} onPracticeCourse={(courseId) => { setUniPracticeTarget(courseId); go("uniPractice"); }} lang={lang} />,
     explore: <UniversityExplore p={p} go={go} lang={lang} />,
     scholarships: <Scholarships p={p} lang={lang} />,
