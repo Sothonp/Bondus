@@ -1202,9 +1202,12 @@ ${riderKeyframesCss("eai-rider-go")}
 .eai-ex-say .eai-tail-side{ display:none; }
 .eai-ex-card{ flex:1; min-width:0; background:var(--card); border:2px solid color-mix(in srgb, var(--primary) 28%, var(--line)); border-radius:26px; padding:24px; box-shadow:var(--shadow); }
 .eai-ex-qlabel{ font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--primary); }
-.eai-ex-question{ font-size:19px; font-weight:800; margin:6px 0 18px; line-height:1.35; }
+.eai-ex-question{ font-size:19px; font-weight:800; margin:6px 0 18px; line-height:1.35; overflow-wrap:anywhere; }
 .eai-ex-options{ display:flex; flex-direction:column; gap:10px; }
 .eai-ex-option{ width:100%; text-align:left; padding:14px 18px; border-radius:16px; font-size:14px; font-weight:600; display:flex; align-items:center; justify-content:space-between; gap:10px; transition:border-color .12s ease, background .12s ease, transform .1s ease; }
+/* The label is a flex child so a long, space-less answer (a formula like u'·e^(u(x))) wraps inside the
+   row instead of forcing the card wider than a phone screen; the result icon keeps its place at the end. */
+.eai-ex-option-text{ flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
 .eai-ex-option:active:not(:disabled){ transform:translateY(1px); }
 @media (max-width:640px){
   .eai-ex-layout{ flex-direction:column; align-items:center; }
@@ -3750,7 +3753,7 @@ function PracticeSubject({ p, subject, memory, practice, onAnswer, onOpen, onBac
     <div className="space-y-5 eai-rise">
       <button onClick={backToList} className={`eai-focus flex items-center gap-1 text-sm eai-muted ${lang === "km" ? "eai-km" : ""}`}><ChevronLeft size={16} /> {hasChapters ? t(lang, "allChapters") : t(lang, "allSubjects")}</button>
       <div className="eai-card">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className={`eai-display text-2xl font-extrabold ${lang === "km" ? "eai-km" : ""}`}>{hasChapters ? chapterLabel(chapter) : subjectLabel(subject, lang)}</h2>
@@ -3792,8 +3795,8 @@ function PracticeSubject({ p, subject, memory, practice, onAnswer, onOpen, onBac
             <div className="eai-card flex flex-wrap items-center gap-3">
               <div className="grid place-items-center rounded-xl flex-shrink-0 eai-display font-bold" style={{ width: 36, height: 36, background: "var(--bg-soft)", color: "var(--muted)" }}>{setIndexes(list, i).indexOf(i) + 1}</div>
               <div className="min-w-0 flex-1" style={{ minWidth: 180 }}>
-                <p className="text-sm font-semibold truncate">{ex.prompt}</p>
-                <div className="flex items-center gap-2 mt-1">
+                <p className="text-sm font-semibold break-words sm:truncate">{ex.prompt}</p>
+                <div className="flex flex-wrap items-center gap-2 mt-1">
                   <span className={`text-xs px-2 py-0.5 rounded-full eai-soft eai-muted ${lang === "km" ? "eai-km" : ""}`}>{topicLabel(ex.topic, lang)}</span>
                   <span className="text-xs font-semibold" style={{ color: diffColor(ex.difficulty) }}>{ex.difficulty}</span>
                   <span className={`text-xs font-semibold flex items-center gap-1 ${lang === "km" ? "eai-km" : ""}`} style={{ color: st.color }}><st.icon size={12} /> {lang === "km" ? t(lang, `status_${status}`) : st.label}</span>
@@ -3911,7 +3914,7 @@ function ExercisePlayer({ ex, entry, subject, index, total, progress, isRetry = 
                   <button key={opt} disabled={submitted} onClick={() => setChoice(opt)}
                     className="eai-ex-option eai-focus"
                     style={{ background: bg, border: `1.5px solid ${bd}`, color: col, cursor: submitted ? "default" : "pointer" }}>
-                    {opt}
+                    <span className="eai-ex-option-text">{opt}</span>
                     {submitted && isAnswer && <CheckCircle2 size={17} />}
                     {submitted && chosen && !isAnswer && <XCircle size={17} />}
                   </button>
@@ -4131,7 +4134,7 @@ function UniversityPracticeCourse({ course, major, memory, uniPractice, onAnswer
     <div className="space-y-5 eai-rise">
       <button onClick={onBack} className={`eai-focus flex items-center gap-1 text-sm eai-muted ${lang === "km" ? "eai-km" : ""}`}><ChevronLeft size={16} /> {t(lang, "allSubjects")}</button>
       <div className="eai-card">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="eai-display text-2xl font-extrabold">{courseTitle}</h2>
@@ -4152,8 +4155,8 @@ function UniversityPracticeCourse({ course, major, memory, uniPractice, onAnswer
             <div key={ex.id} className="eai-card flex flex-wrap items-center gap-3">
               <div className="grid place-items-center rounded-xl flex-shrink-0 eai-display font-bold" style={{ width: 36, height: 36, background: "var(--bg-soft)", color: "var(--muted)" }}>{setIndexes(list, i).indexOf(i) + 1}</div>
               <div className="min-w-0 flex-1" style={{ minWidth: 180 }}>
-                <p className="text-sm font-semibold truncate">{ex.prompt}</p>
-                <div className="flex items-center gap-2 mt-1">
+                <p className="text-sm font-semibold break-words sm:truncate">{ex.prompt}</p>
+                <div className="flex flex-wrap items-center gap-2 mt-1">
                   <span className={`text-xs px-2 py-0.5 rounded-full eai-soft eai-muted ${lang === "km" ? "eai-km" : ""}`}>{topicLabel(ex.topic, lang)}</span>
                   <span className="text-xs font-semibold" style={{ color: diffColor(ex.difficulty) }}>{ex.difficulty}</span>
                   <span className={`text-xs font-semibold flex items-center gap-1 ${lang === "km" ? "eai-km" : ""}`} style={{ color: st.color }}><st.icon size={12} /> {lang === "km" ? t(lang, `status_${status}`) : st.label}</span>
