@@ -550,7 +550,7 @@ const STYLES = `
   --ember:#D9543F; --ember-soft:#FAE2DB; --jade:#159A82; --jade-soft:#DBF1EC;
   --streak-core:#FFC247; --streak-mid:#FF7A1A; --streak-edge:#F0391D; --streak-glow:rgba(255,122,26,.45); --streak-dormant:#6B7890; --streak-soft:#FFF0E3;
   --shadow:0 1px 2px rgba(26,27,58,.04), 0 10px 30px rgba(26,27,58,.07);
-  --xscroll-shadow:rgba(26,27,58,.16);
+  --xscroll-shadow:rgba(26,27,58,.26);
 }
 .theme-dark{
   --bg:#0C0D1E; --bg-soft:#14152C; --card:#191B33; --ink:#F2EFE6; --muted:#9A9BB6;
@@ -624,10 +624,10 @@ input.eai-input::placeholder{ color:var(--muted); }
    shadows are attachment:scroll so they stay pinned to the row's edges. Cover colour matches the page the rows sit on. */
 .eai-xscroll{
   background:
-    linear-gradient(to right, var(--bg-soft), rgba(0,0,0,0)) 0 0 / 34px 100%,
-    linear-gradient(to left, var(--bg-soft), rgba(0,0,0,0)) 100% 0 / 34px 100%,
-    radial-gradient(farthest-side at 0 50%, var(--xscroll-shadow), rgba(0,0,0,0)) 0 0 / 15px 100%,
-    radial-gradient(farthest-side at 100% 50%, var(--xscroll-shadow), rgba(0,0,0,0)) 100% 0 / 15px 100%;
+    linear-gradient(to right, var(--bg-soft), rgba(0,0,0,0)) 0 0 / 40px 100%,
+    linear-gradient(to left, var(--bg-soft), rgba(0,0,0,0)) 100% 0 / 40px 100%,
+    radial-gradient(farthest-side at 0 50%, var(--xscroll-shadow), rgba(0,0,0,0)) 0 0 / 24px 100%,
+    radial-gradient(farthest-side at 100% 50%, var(--xscroll-shadow), rgba(0,0,0,0)) 100% 0 / 24px 100%;
   background-repeat:no-repeat;
   background-attachment:local, local, scroll, scroll;
 }
