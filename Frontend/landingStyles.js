@@ -3,7 +3,7 @@
    --lp-link, --lp-hover). Every animation has a prefers-reduced-motion twin at the bottom that shows the finished state at once.
    Newer CSS (color-mix) is always written after a plain fallback line, so an older phone gets a flat colour rather than nothing. */
 export const LANDING_CSS = `
-.eai-root.eai-lp{ --lp-soft:#EFF6FF; --lpnav-h:64px; overflow-x:clip; }
+.eai-root.eai-lp{ --lp-soft:#ECECFB; --lpnav-h:64px; overflow-x:clip; }
 .eai-root.eai-lp.theme-dark{ --lp-soft:#16224A; }
 html.eai-lp-scroll{ scroll-padding-top:72px; }
 @media (prefers-reduced-motion: no-preference){ html.eai-lp-scroll{ scroll-behavior:smooth; } }
@@ -23,10 +23,25 @@ html.eai-lp-scroll{ scroll-padding-top:72px; }
 .eai-lpnav-link{ padding:8px 12px; border-radius:10px; font-size:14px; font-weight:600; color:var(--muted); text-decoration:none; transition:color .15s ease, background-color .15s ease; }
 .eai-lpnav-link:hover{ color:var(--ink); background:var(--lp-hover); }
 .eai-lpnav-link.is-active{ color:var(--lp-link); }
-.eai-lpnav-right{ display:flex; align-items:center; gap:8px; margin-left:auto; }
+.eai-lpnav-right{ display:flex; align-items:center; gap:6px; margin-left:auto; }
+@media (min-width:480px){ .eai-lpnav-right{ gap:8px; } }
 .eai-lpnav-login{ display:none; padding:8px 14px; border-radius:10px; font-size:14px; font-weight:700; color:var(--lp-link); background:none; border:0; cursor:pointer; }
 .eai-lpnav-login:hover{ background:var(--lp-hover); }
 @media (min-width:640px){ .eai-lpnav-login{ display:inline-block; } }
+/* The hamburger only exists while .eai-lpnav-links is hidden (same 900px line), so there is never a moment
+   with both a toggle and the real inline links on screen at once. */
+.eai-lpnav-toggle{ display:inline-flex; align-items:center; justify-content:center; width:40px; height:40px; border-radius:10px; border:0; background:none; color:var(--ink); cursor:pointer; transition:background-color .15s ease; }
+.eai-lpnav-toggle:hover{ background:var(--lp-hover); }
+@media (min-width:900px){ .eai-lpnav-toggle{ display:none; } }
+/* The dropdown is a normal sibling inside the (position:sticky) header, not an overlay, so it simply pushes
+   the page content down rather than needing its own z-index, backdrop or focus trap. It carries its own
+   solid background because the header above it can be see-through (over the hero, before any scrolling). */
+.eai-lpnav-mobile{ display:flex; flex-direction:column; gap:2px; max-width:1120px; margin:0 auto; padding:4px 20px 16px; border-top:1px solid var(--line);
+  background:var(--bg); box-shadow:0 16px 24px -16px rgba(0,0,0,.18); }
+.eai-lpnav-mobilelink{ padding:12px 14px; border-radius:10px; font-size:15px; font-weight:600; color:var(--muted); text-decoration:none; transition:color .15s ease, background-color .15s ease; }
+.eai-lpnav-mobilelink:hover{ color:var(--ink); background:var(--lp-hover); }
+.eai-lpnav-mobilelink.is-active{ color:var(--lp-link); background:var(--lp-soft); }
+@media (min-width:900px){ .eai-lpnav-mobile{ display:none; } }
 
 /* ── Top fold ── */
 .eai-lp-hero{ display:flex; flex-direction:column; align-items:center; min-height:calc(100vh - var(--lpnav-h) - 1px); min-height:calc(100dvh - var(--lpnav-h) - 1px - env(safe-area-inset-top)); overflow-x:clip; }
@@ -50,7 +65,7 @@ html.eai-lp-scroll{ scroll-padding-top:72px; }
 .eai-lp-cta{ max-width:320px; }
 
 /* Scroll-in reveal: starts a little low and see-through, settles when the section reaches the screen */
-.eai-reveal{ opacity:0; transform:translateY(18px); transition:opacity .6s ease, transform .6s cubic-bezier(.2,.7,.2,1); }
+.eai-reveal{ opacity:0; transform:translateY(12px); transition:opacity .35s ease, transform .35s cubic-bezier(.2,.7,.2,1); }
 .eai-reveal.is-in{ opacity:1; transform:none; }
 
 /* ── Interactive preview ── */

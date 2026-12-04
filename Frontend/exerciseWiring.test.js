@@ -157,3 +157,10 @@ test("the admin form needs the teacher and school, takes a PDF or photos, and on
 test("a card tells the admin when an exercise has no file yet, since students cannot see it", () => {
   assert.match(ui, /tr\("exNoFilesYet"\)/);
 });
+
+test("teacher-entered title and names wrap inside the card so a long unbroken string cannot overflow the grid", () => {
+  // The card can shrink within its grid track, and the three text lines break long tokens rather than push wider.
+  const card = ui.slice(ui.indexOf("export function ExerciseCard("), ui.indexOf("function PdfFrame("));
+  assert.match(card, /eai-card eai-tile p-5 flex flex-col min-w-0" data-testid="exercise-card"/);
+  assert.equal((card.match(/overflowWrap: "anywhere"/g) || []).length, 3, "title, teacher and school lines should all break");
+});

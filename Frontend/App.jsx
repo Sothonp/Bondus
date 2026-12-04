@@ -59,6 +59,7 @@ import { createApi } from "./api.js";
 import {
   userToProfile, registrationToPayload, registrationToPatch, registrationErrorStep, taskFromServer, stateToSave,
   answerEvent, boxEvent, diagnosticEvent, warmupEvent, chapterQuizPayload, progressFromServer, newAttemptId, apiErrorKey, waitParts, isCodeAlreadySent,
+  formulaMasteryQuizPayload, formulaMasteryFromServer,
 } from "./serverMapping.js";
 import { createEventQueue } from "./eventQueue.js";
 import { createStateSaver } from "./stateSaver.js";
@@ -83,6 +84,8 @@ import FormulaDrill from "./FormulaDrill.jsx";
 import { drillPool } from "./formulaDrill.js";
 import FormulaSheet from "./FormulaSheet.jsx";
 import { chapterFormulas } from "./formulaSheet.js";
+import FormulaMastery from "./FormulaMastery.jsx";
+import { pool as formulaMasteryPool } from "./formulaMasteryFlow.js";
 import PapersLock from "./PapersLock.jsx";
 import { RomdoulCluster, RomdoulBlossom, RomdoulSprig } from "./Romdoul.jsx";
 import { TodaysExercisesCard } from "./TodaysExercisesCard.jsx";
@@ -200,8 +203,6 @@ const SERVER_MODE = api.enabled;
 // "Sign in with Google": public by design (also shipped to Google's own GSI script, which this app
 // has no control over). Unset, the Google button simply doesn't render -- email/password still works.
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-// "Continue with Facebook" (the same value as the backend's FACEBOOK_APP_ID; public). Unset: the button simply does not appear.
-const FACEBOOK_APP_ID = import.meta.env.VITE_FACEBOOK_APP_ID;
 // How a student pays for VIP Bondus or Super Bondus: free text the owner writes (bank account, KHQR, who to send the receipt to),
 // shown on the plans page. The app takes no payment itself; an admin switches the plan on afterwards (Admin > Plans). Write a
 // line break as \n in the environment variable.
@@ -346,12 +347,15 @@ function deriveInsights(p, topicMastery, streak = 0) {
     return {
       subjects: [], weak: [], strong: [], avg: null,
       prediction: { A: 0, B: 0, C: 0, D: 0, E: 0 }, gradeRange: "—",
-      readiness: { overall: 0, mastery: 0, coverage: 0, consistency: 0, speed: 0 },
+      readiness: { overall: 0, mastery: 0, coverage: 0, consistency: 0, speed: 0, evidence: { assessed: 0, total: 0 } },
       priorityTopic: null, strongestTopic: null, plan: [], recommendedLesson: null, recs: [],
     };
   }
   const subjectNames = fieldSubjects(p.field, p.foreignLanguage);
-  const prior = (s) => (p.subjectsToImprove?.includes(subjectId(s)) ? 45 : null);
+  // A subject the student flagged as "want to improve" during onboarding. This is an intent, NOT a
+  // measurement, so it never becomes a score any more (it used to seed a flat 45%, which showed on
+  // screen as a real assessment). It only nudges recommendation ordering when nothing is assessed yet.
+  const flagged = (s) => Boolean(p.subjectsToImprove?.includes(subjectId(s)));
 
   const subjects = subjectNames.map((s) => {
     const topicNames = SUBJECT_TOPICS[s] || [];
@@ -360,9 +364,11 @@ function deriveInsights(p, topicMastery, streak = 0) {
       return { t, score: topicScoreOf(rec), attempts: rec?.history?.length ?? 0 };
     });
     const assessedTopics = topics.filter((x) => x.score != null);
+    // Measured only: null when the student hasn't actually answered anything in this subject. Every
+    // tile that renders a subject already falls back to a "not yet assessed" state when m is null.
     const m = assessedTopics.length
       ? Math.round(assessedTopics.reduce((a, b) => a + b.score, 0) / assessedTopics.length)
-      : prior(s);
+      : null;
 
     // Trend: accuracy in the newer half of this subject's attempts vs. the older half.
     const allAttempts = topicNames.flatMap((t) => topicMastery[s]?.[t]?.history || []).sort((a, b) => a.ts - b.ts);
@@ -373,7 +379,7 @@ function deriveInsights(p, topicMastery, streak = 0) {
       trend = clamp(Math.round((acc(allAttempts.slice(mid)) - acc(allAttempts.slice(0, mid))) / 10), -3, 3);
     }
 
-    return { s, m, level: masteryLevel(m), tag: m == null ? "" : m < 60 ? "weak" : m >= 85 ? "strong" : "", t: trend, topics, assessed: assessedTopics.length > 0 };
+    return { s, m, level: masteryLevel(m), tag: m == null ? "" : m < 60 ? "weak" : m >= 85 ? "strong" : "", t: trend, topics, assessed: assessedTopics.length > 0, flagged: flagged(s) };
   });
 
   const known = subjects.filter((x) => x.m != null);
@@ -401,19 +407,20 @@ function deriveInsights(p, topicMastery, streak = 0) {
   const avgTime = allAttemptsEver.length ? allAttemptsEver.reduce((a, h) => a + (h.timeSec || 45), 0) / allAttemptsEver.length : null;
   const speed = avgTime == null ? 60 : clamp(Math.round(100 - ((avgTime - 30) / 60) * 100), 10, 100);
   const consistency = clamp(30 + streak * 10, 0, 100);
-  const readiness = { overall: percent((avg ?? 0) * 0.5 + coverage * 0.2 + consistency * 0.15 + speed * 0.15), mastery: percent(avg ?? 0), coverage: percent(coverage), consistency: percent(consistency), speed: percent(speed) };
+  const readiness = { overall: percent((avg ?? 0) * 0.5 + coverage * 0.2 + consistency * 0.15 + speed * 0.15), mastery: percent(avg ?? 0), coverage: percent(coverage), consistency: percent(consistency), speed: percent(speed), evidence: { assessed: allTopics.length, total: totalTopics } };
 
   // Most common mistake type, for a targeted (not generic) recommendation.
   const mistakeCounts = {};
   allAttemptsEver.forEach((h) => { if (!h.correct && h.mistakeType) mistakeCounts[h.mistakeType] = (mistakeCounts[h.mistakeType] || 0) + 1; });
   const topMistake = Object.entries(mistakeCounts).sort((a, b) => b[1] - a[1])[0]?.[0];
 
-  // Recommended lesson: the lowest-scoring attempted topic, or the weakest subject as a fallback.
+  // Recommended lesson: the lowest-scoring attempted topic, then (nothing assessed yet) a subject the
+  // student flagged to improve, then the first subject. The flagged fallback keeps the old prior's
+  // intent — recommend what they said they care about — without inventing a score to do it.
+  const fallbackSubject = weak[0] || subjects.find((x) => x.flagged) || subjects[0];
   const recommendedLesson = priorityTopic
     ? { subject: priorityTopic.subject, topic: priorityTopic.t }
-    : weak[0]
-      ? { subject: weak[0].s, topic: (SUBJECT_TOPICS[weak[0].s] || [])[0] || weak[0].s }
-      : { subject: subjects[0].s, topic: (SUBJECT_TOPICS[subjects[0].s] || [])[0] || subjects[0].s };
+    : { subject: fallbackSubject.s, topic: (SUBJECT_TOPICS[fallbackSubject.s] || [])[0] || fallbackSubject.s };
 
   // Daily plan: the two lowest-scoring topics + a strong-subject revision + a daily habit.
   const plan = [];
@@ -543,6 +550,7 @@ const STYLES = `
   --ember:#D9543F; --ember-soft:#FAE2DB; --jade:#159A82; --jade-soft:#DBF1EC;
   --streak-core:#FFC247; --streak-mid:#FF7A1A; --streak-edge:#F0391D; --streak-glow:rgba(255,122,26,.45); --streak-dormant:#6B7890; --streak-soft:#FFF0E3;
   --shadow:0 1px 2px rgba(26,27,58,.04), 0 10px 30px rgba(26,27,58,.07);
+  --xscroll-shadow:rgba(26,27,58,.26);
 }
 .theme-dark{
   --bg:#0C0D1E; --bg-soft:#14152C; --card:#191B33; --ink:#F2EFE6; --muted:#9A9BB6;
@@ -551,6 +559,7 @@ const STYLES = `
   --ember:#E96E58; --ember-soft:#2E1B18; --jade:#2BB89C; --jade-soft:#13271F;
   --streak-core:#FFD066; --streak-mid:#FF8A33; --streak-edge:#FF5A3C; --streak-glow:rgba(255,138,51,.55); --streak-dormant:#8B96AE; --streak-soft:#2E1F14;
   --shadow:0 1px 2px rgba(0,0,0,.35), 0 14px 34px rgba(0,0,0,.4);
+  --xscroll-shadow:rgba(0,0,0,.5);
 }
 
 /* Romdoul flower decoration (Romdoul.jsx). Four NEW tokens, light theme only; no existing token is touched. The flowers are
@@ -609,6 +618,19 @@ input.eai-input::placeholder{ color:var(--muted); }
 @keyframes bounce{ 0%,60%,100%{ transform:translateY(0); opacity:.5;} 30%{ transform:translateY(-4px); opacity:1;} }
 .eai-scroll::-webkit-scrollbar{ height:6px; width:6px; }
 .eai-scroll::-webkit-scrollbar-thumb{ background:var(--line); border-radius:99px; }
+/* Horizontal scroll cue for pill rows (year selector, subject pills): a soft shadow appears at an edge only when there
+   is more to scroll that way, and fades out at the ends. Pure CSS (Lea Verou's scroll-shadow): the solid "cover" panels
+   are background-attachment:local so they ride with the content and hide the shadow when that edge is reached; the radial
+   shadows are attachment:scroll so they stay pinned to the row's edges. Cover colour matches the page the rows sit on. */
+.eai-xscroll{
+  background:
+    linear-gradient(to right, var(--bg-soft), rgba(0,0,0,0)) 0 0 / 40px 100%,
+    linear-gradient(to left, var(--bg-soft), rgba(0,0,0,0)) 100% 0 / 40px 100%,
+    radial-gradient(farthest-side at 0 50%, var(--xscroll-shadow), rgba(0,0,0,0)) 0 0 / 24px 100%,
+    radial-gradient(farthest-side at 100% 50%, var(--xscroll-shadow), rgba(0,0,0,0)) 100% 0 / 24px 100%;
+  background-repeat:no-repeat;
+  background-attachment:local, local, scroll, scroll;
+}
 .eai-pick{ transition:transform .15s ease, border-color .15s ease, box-shadow .15s ease; cursor:pointer; }
 .eai-pick:hover{ transform:translateY(-2px); box-shadow:var(--shadow); }
 
@@ -1094,19 +1116,20 @@ ${riderKeyframesCss("eai-rider-go")}
   .eai-rider{ transform:${STAND_TRANSFORM}; }
 }
 
-/* ── Landing page (Welcome): flat white, Duolingo-style ──────────────────────────────────────────
+/* ── Landing page (Welcome): the app's own navy/indigo brand, not a generic blue template ─────────
    Scoped to .eai-lp, so every other screen keeps the app's indigo theme. Rather than restyle each
    piece, .eai-lp re-points the colour tokens: what Welcome shares with other screens (the language
    toggle, the speech bubble, focus rings) picks the landing palette up by itself. The page is a plain
-   solid colour — no gradient, no corner glows. The blue is a rich #1D4ED8 with a darker #1E40AF
-   underside (white on it is 6.7:1, so the button labels pass WCAG AA); the neutrals are #111827
-   (headline), #6B7280 (subtitle) and #E5E5E5 (borders). --lp-link is the blue used for text ("BONDUS",
-   the secondary button). On the near-black dark page that deep blue would sink into the background (text
-   2.9:1), so dark mode keeps a brighter fill (#2563EB over #1D4ED8) and lifts the text blue to #3B82F6. */
-.eai-root.eai-lp{ --primary:#1D4ED8; --primary-deep:#1E40AF; --lp-link:#1D4ED8; --shadow:none; }
+   solid colour — no gradient, no corner glows. --primary/--lp-link in light mode reuse the app's own
+   brand indigo #403FB0 directly (white on it is 8.22:1); the neutrals are #1A1B3A (headline), #4F5069
+   (subtitle, 7.82:1 on white) and #E7E6EF (borders). --lp-link is also the colour used for text ("BONDUS",
+   the secondary button). #403FB0 text would sink into the near-black dark background (2.3:1), so dark
+   mode keeps a brighter indigo fill for buttons (#4747D1 over a #2C2CAF underside, white on it is 6.80:1)
+   and lifts link/text use to the app's own dark-mode primary, #8a89f5 (6.39:1 on the dark background). */
+.eai-root.eai-lp{ --primary:#403FB0; --primary-deep:#32328A; --lp-link:#403FB0; --shadow:none; }
 .eai-root.eai-lp.theme-light{
-  --bg:#FFFFFF; --card:#FFFFFF; --ink:#111827; --muted:#6B7280; --line:#E5E5E5;
-  --glass-bg:#FFFFFF; --glass-line:#E5E5E5; --glass-shadow:none; --lp-hover:#F7F7F7;
+  --bg:#FFFFFF; --card:#FFFFFF; --ink:#1A1B3A; --muted:#4F5069; --line:#E7E6EF;
+  --glass-bg:#FFFFFF; --glass-line:#E7E6EF; --glass-shadow:none; --lp-hover:#F2F1F7;
   --hero-cloud-1:#DBE8FA; --hero-cloud-2:#E6EEF8; --hero-cloud-3:#D2E2F6;
   --hero-phone:#1D4ED8; --hero-phone-edge:#1E3A8A; --hero-screen-a:#F7FAFF; --hero-screen-b:#DCE9FA;
   --hero-park:#BFDBFE; --hero-block:#93C5FD; --hero-runway:#CBD5E1; --hero-runway-line:#FFFFFF;
@@ -1116,7 +1139,7 @@ ${riderKeyframesCss("eai-rider-go")}
   --hero-ground:rgba(15,23,42,.16);
 }
 .eai-root.eai-lp.theme-dark{
-  --primary:#2563EB; --primary-deep:#1D4ED8; --lp-hover:var(--card); --lp-link:#3B82F6;
+  --primary:#4747D1; --primary-deep:#2C2CAF; --lp-hover:var(--card); --lp-link:#8a89f5;
   --hero-cloud-1:#1A2348; --hero-cloud-2:#212B55; --hero-cloud-3:#172042;
   --hero-phone:#2563EB; --hero-phone-edge:#1E3A8A; --hero-screen-a:#1F2B55; --hero-screen-b:#2A3A72;
   --hero-park:#34478A; --hero-block:#4B5F9E; --hero-runway:#475569; --hero-runway-line:#E2E8F0;
@@ -1194,9 +1217,12 @@ ${riderKeyframesCss("eai-rider-go")}
 .eai-ex-say .eai-tail-side{ display:none; }
 .eai-ex-card{ flex:1; min-width:0; background:var(--card); border:2px solid color-mix(in srgb, var(--primary) 28%, var(--line)); border-radius:26px; padding:24px; box-shadow:var(--shadow); }
 .eai-ex-qlabel{ font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--primary); }
-.eai-ex-question{ font-size:19px; font-weight:800; margin:6px 0 18px; line-height:1.35; }
+.eai-ex-question{ font-size:19px; font-weight:800; margin:6px 0 18px; line-height:1.35; overflow-wrap:anywhere; }
 .eai-ex-options{ display:flex; flex-direction:column; gap:10px; }
 .eai-ex-option{ width:100%; text-align:left; padding:14px 18px; border-radius:16px; font-size:14px; font-weight:600; display:flex; align-items:center; justify-content:space-between; gap:10px; transition:border-color .12s ease, background .12s ease, transform .1s ease; }
+/* The label is a flex child so a long, space-less answer (a formula like u'·e^(u(x))) wraps inside the
+   row instead of forcing the card wider than a phone screen; the result icon keeps its place at the end. */
+.eai-ex-option-text{ flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
 .eai-ex-option:active:not(:disabled){ transform:translateY(1px); }
 @media (max-width:640px){
   .eai-ex-layout{ flex-direction:column; align-items:center; }
@@ -1298,11 +1324,6 @@ ${riderKeyframesCss("eai-rider-go")}
 .eai-km-root .eai-todo-title{ line-height:1.75; }
 .eai-km-root .eai-todo-meta, .eai-km-root .eai-todo-chip{ line-height:1.8; }
 .eai-ob-error{ display:flex; align-items:center; gap:5px; font-size:12px; color:var(--ember); margin-top:6px; }
-/* Facebook's own blue, the same size as Google's button beside it. */
-.eai-fb-btn{ display:flex; align-items:center; justify-content:center; gap:10px; width:320px; max-width:100%; height:40px; border:0; border-radius:4px; background:#1877F2; color:#fff; font:500 14px/1 Roboto,Arial,sans-serif; cursor:pointer; transition:background .15s ease, opacity .15s ease; }
-.eai-fb-btn:hover{ background:#166FE5; }
-.eai-fb-btn:disabled{ opacity:.6; cursor:default; }
-.eai-fb-btn svg{ width:18px; height:18px; flex:none; }
 
 
 .eai-ob-tag{ display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:600; padding:3px 9px; border-radius:999px; background:var(--glass-bg); border:1px solid var(--glass-line); color:var(--muted); }
@@ -1448,7 +1469,10 @@ function WelcomeHeroCard({ userName, greeting, message, onStartPlan, onAskCoach,
 /* Wide purple "recommended lesson" banner shown on the Dashboard. `imageUrl` is an optional decorative
    background (a handwritten-formula illustration by default) — purely decorative, so it renders with
    an empty alt and is hidden from screen readers. */
-function RecommendedLessonCard({ title, subject, duration, description, xpNote, imageUrl, onStart, lang = "en" }) {
+/* When `locked` is true, this subject has no in-app practice yet (isPracticeLocked). Rather than send the
+   student to a dead-end "Coming soon" practice screen, the card says so plainly and routes them to the AI
+   coach (onAsk), which can teach the topic now. Practiceable subjects keep the normal "Start lesson" CTA. */
+function RecommendedLessonCard({ title, subject, duration, description, xpNote, imageUrl, onStart, onAsk, locked = false, lang = "en" }) {
   return (
     <div className="eai-lesson-card">
       {imageUrl && <img src={imageUrl} alt="" aria-hidden="true" className="eai-lesson-decor" />}
@@ -1458,10 +1482,12 @@ function RecommendedLessonCard({ title, subject, duration, description, xpNote, 
         <div className="min-w-0">
           <div className={`eai-lesson-label ${lang === "km" ? "eai-km" : ""}`}><Star size={16} /> {t(lang, "recommendedNextLesson")}</div>
           <h3 className="eai-lesson-title">{subject}: {title}</h3>
-          <p className={`eai-lesson-desc ${lang === "km" ? "eai-km" : ""}`}>{[duration && `${duration} ${t(lang, "lessonWord")}`, description, xpNote].filter(Boolean).join(" · ")}</p>
+          <p className={`eai-lesson-desc ${lang === "km" ? "eai-km" : ""}`}>
+            {locked ? t(lang, "practiceComingSoonCoach") : [duration && `${duration} ${t(lang, "lessonWord")}`, description, xpNote].filter(Boolean).join(" · ")}
+          </p>
         </div>
-        <button onClick={onStart} className={`eai-lesson-btn eai-focus w-full sm:w-auto ${lang === "km" ? "eai-km" : ""}`}>
-          {t(lang, "startLesson")} <ArrowRight size={16} className="eai-lesson-arrow" />
+        <button onClick={locked ? onAsk : onStart} className={`eai-lesson-btn eai-focus w-full sm:w-auto ${lang === "km" ? "eai-km" : ""}`}>
+          {locked ? <><Sparkles size={16} /> {t(lang, "askTheCoach")}</> : <>{t(lang, "startLesson")} <ArrowRight size={16} className="eai-lesson-arrow" /></>}
         </button>
       </div>
     </div>
@@ -1913,6 +1939,11 @@ export function OwlMascot({ pointTargetRef, triggerRef, outfit, calm = false, ca
       P.eR.t = -P.hr.x * .5 - P.y.v * .03 - Math.sin(now * 3 + 1) * 1.5 * ramp;
       step(dt);
 
+      // This is a passive effect, so on unmount React detaches the SVG child refs (mutation phase) BEFORE the cleanup
+      // that cancels this loop runs (passive phase). A frame firing in that window would write to a null element and
+      // throw ("Cannot read properties of null (reading 'setAttribute')"). Skip this frame's writes when the nodes are
+      // gone (also covers the first frame before refs attach on mount); the pending cleanup cancels the loop for good.
+      if (!refs.current.move) { rafId = requestAnimationFrame(frame); return; }
       $("move").setAttribute("transform", `translate(${f(P.x.x)} ${f(P.y.x)}) rotate(${f(P.rot.x)}) scale(${f(P.sx.x)} ${f(P.sy.x)})`);
       $("head").setAttribute("transform", `translate(0 ${f(P.hy.x)}) rotate(${f(P.hr.x)} 0 -130)`);
       $("earL").setAttribute("transform", `rotate(${f(clamp(P.eL.x, -25, 25))} -84 -268)`);
@@ -2305,10 +2336,10 @@ function Welcome({ dark, setDark, lang, setLang, onLogin, onCreate }) {
 
             {/* Buttons — stacked, full width up to 420px. Styles live in the .eai-lp-btn rules in STYLES. */}
             <div className="mt-auto flex w-full max-w-[420px] flex-col gap-3 self-center pt-6 lg:mt-10 lg:pt-0">
-              <button onClick={onCreate} className={`eai-lp-btn eai-lp-btn-secondary eai-focus ${km ? "eai-km" : ""}`}>
+              <button onClick={onCreate} className={`eai-lp-btn eai-lp-btn-primary eai-focus ${km ? "eai-km" : ""}`}>
                 {createLabel}
               </button>
-              <button onClick={onLogin} className={`eai-lp-btn eai-lp-btn-primary eai-focus ${km ? "eai-km" : ""}`}>
+              <button onClick={onLogin} className={`eai-lp-btn eai-lp-btn-secondary eai-focus ${km ? "eai-km" : ""}`}>
                 {loginLabel}
               </button>
             </div>
@@ -2364,49 +2395,6 @@ function GoogleSignInButton({ onCredential, lang, text }) {
   return <div ref={boxRef} style={{ display: "flex", justifyContent: "center" }} />;
 }
 
-/* "Continue with Facebook": loads Facebook's own JS SDK (async, on first use) and opens its login pop-up, then hands the access
-   token to `onToken` (App.jsx's handleFacebookAuth); the backend checks it with Facebook. Like the Google button, it never appears
-   when it is not configured (no VITE_FACEBOOK_APP_ID), and stays disabled until the SDK has loaded (blocked or offline: it just
-   never turns on, nothing else is affected). FB.login has to run straight from the tap, which is why it is not wrapped in an await. */
-let facebookReady = false;
-function initFacebook() {
-  if (facebookReady || !window.FB) return;
-  window.FB.init({ appId: FACEBOOK_APP_ID, cookie: false, xfbml: false, version: "v19.0" });
-  facebookReady = true;
-}
-function FacebookSignInButton({ onToken, lang, text }) {
-  const [ready, setReady] = useState(Boolean(window.FB));
-  const onTokenRef = useRef(onToken);
-  onTokenRef.current = onToken;
-  useEffect(() => {
-    if (!FACEBOOK_APP_ID) return;
-    if (window.FB) { initFacebook(); setReady(true); return; }
-    window.fbAsyncInit = () => { initFacebook(); setReady(true); };
-    if (!document.getElementById("facebook-jssdk")) {
-      const script = document.createElement("script");
-      script.id = "facebook-jssdk"; script.async = true; script.defer = true; script.crossOrigin = "anonymous";
-      script.src = "https://connect.facebook.net/en_US/sdk.js";
-      document.body.appendChild(script);
-    }
-  }, []);
-  if (!FACEBOOK_APP_ID) return null;
-  const click = () => {
-    if (!window.FB) return;
-    window.FB.login((response) => {
-      const token = response?.authResponse?.accessToken;
-      if (token) onTokenRef.current(token);
-    }, { scope: "public_profile,email" });
-  };
-  return (
-    <div style={{ display: "flex", justifyContent: "center" }}>
-      <button type="button" className={`eai-fb-btn eai-focus ${lang === "km" ? "eai-km" : ""}`} onClick={click} disabled={!ready}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.05V9.41c0-3.02 1.79-4.69 4.53-4.69 1.31 0 2.69.24 2.69.24v2.97h-1.51c-1.49 0-1.96.93-1.96 1.88v2.26h3.33l-.53 3.49h-2.8V24C19.61 23.1 24 18.1 24 12.07z" /></svg>
-        {t(lang, text)}
-      </button>
-    </div>
-  );
-}
-
 /* The "── OR ──" rule between the Google button and the manual email/password fields. */
 function OrDivider({ lang }) {
   return (
@@ -2418,7 +2406,7 @@ function OrDivider({ lang }) {
   );
 }
 
-function Login({ dark, setDark, onBack, onLogin, onGoogleAuth, onFacebookAuth, onCreateInstead, onForgot, lang = "en", setLang }) {
+function Login({ dark, setDark, onBack, onLogin, onGoogleAuth, onCreateInstead, onForgot, lang = "en", setLang }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -2439,7 +2427,7 @@ function Login({ dark, setDark, onBack, onLogin, onGoogleAuth, onFacebookAuth, o
       shake();
     } finally { setBusy(false); }
   };
-  // Google and Facebook hand back different things (an ID token, an access token) but are handled the same way.
+  // The ID token Google hands back is handled through this one wrapper so the error/shake behavior stays in one place.
   const handleProvider = (signIn) => async (proof) => {
     if (busy) return;
     setError(""); setBusy(true);
@@ -2452,17 +2440,15 @@ function Login({ dark, setDark, onBack, onLogin, onGoogleAuth, onFacebookAuth, o
     } finally { setBusy(false); }
   };
   const handleGoogle = handleProvider(onGoogleAuth);
-  const handleFacebook = handleProvider(onFacebookAuth);
   return (
     <OnboardingLayout dark={dark} setDark={setDark} onBack={onBack} lang={lang} setLang={setLang} mascotState={mascotState}
       title={t(lang, "loginTitle")} description={t(lang, "loginDesc")}
       footer={
         <PrimaryButton onClick={submit} disabled={busy} className={`sm:w-auto ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "loginTitle")} <ChevronRight size={16} /></PrimaryButton>
       }>
-      {(GOOGLE_CLIENT_ID || FACEBOOK_APP_ID) && (
+      {GOOGLE_CLIENT_ID && (
         <div className="space-y-3 mb-4">
           <GoogleSignInButton onCredential={handleGoogle} lang={lang} text="signin_with" />
-          <FacebookSignInButton onToken={handleFacebook} lang={lang} text="signinWithFacebook" />
           <OrDivider lang={lang} />
         </div>
       )}
@@ -2683,7 +2669,7 @@ function blankRegisterForm(overrides = {}) {
    `initialForm`/`initialStep` let App.jsx re-open this at a specific step — used when a student
    goes "Back" from the step-4 AssessmentChoice screen, or lands here fresh from Google sign-in
    already past step 1, so their answers (or Google's) aren't lost. */
-function Register({ onComplete, onGoogleAuth, onFacebookAuth, dark, setDark, initialForm, initialStep, onBack, lang = "en", setLang }) {
+function Register({ onComplete, onGoogleAuth, dark, setDark, initialForm, initialStep, onBack, lang = "en", setLang }) {
   const [step, setStep] = useState(initialStep ?? 1);
   const [form, setForm] = useState(initialForm ?? blankRegisterForm());
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -2702,9 +2688,8 @@ function Register({ onComplete, onGoogleAuth, onFacebookAuth, dark, setDark, ini
     } finally { setSubmitting(false); }
   };
   const handleGoogle = handleProvider(onGoogleAuth);
-  const handleFacebook = handleProvider(onFacebookAuth);
-  // With the server, accounts are only made with Google or Facebook (the backend refuses a typed-in email and password), so
-  // step 1 is just those two buttons; the grade and target a typed form used to ask for move to step 3. Without a server (the
+  // With the server, accounts are only made with Google (the backend refuses a typed-in email and password), so
+  // step 1 is just that one button; the grade and target a typed form used to ask for move to step 3. Without a server (the
   // offline prototype) there is nothing to sign in to, and the original form stays.
   const socialOnly = SERVER_MODE;
   // With the server, onComplete creates the account and may answer { error, step } (email already used, etc.).
@@ -2730,9 +2715,9 @@ function Register({ onComplete, onGoogleAuth, onFacebookAuth, dark, setDark, ini
     ...f, universityGoals: f.universityGoals.includes(id) ? f.universityGoals.filter((x) => x !== id) : [...f.universityGoals, id],
   }));
 
-  // ── Step 1: create the account (Google or Facebook with the server; the typed form without one) ──
+  // ── Step 1: create the account (Google with the server; the typed form without one) ──
   if (step === 1 && socialOnly) {
-    const anyProvider = Boolean(GOOGLE_CLIENT_ID || FACEBOOK_APP_ID);
+    const anyProvider = Boolean(GOOGLE_CLIENT_ID);
     return (
       <OnboardingLayout dark={dark} setDark={setDark} step={1} onBack={onBack} lang={lang} setLang={setLang}
         title={t(lang, "createAccountTitle")} description={t(lang, "signupSocialDesc")}>
@@ -2740,7 +2725,6 @@ function Register({ onComplete, onGoogleAuth, onFacebookAuth, dark, setDark, ini
         {anyProvider ? (
           <div className="space-y-3">
             <GoogleSignInButton onCredential={handleGoogle} lang={lang} text="signup_with" />
-            <FacebookSignInButton onToken={handleFacebook} lang={lang} text="signupWithFacebook" />
             <p className={`text-xs eai-muted text-center pt-1 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "signupSocialHint")}</p>
           </div>
         ) : (
@@ -2960,7 +2944,10 @@ function LevelStat({ p, xp, lang, stacked }) {
   );
 }
 
-function Dashboard({ p, go, practice, mastery, chapterProgress, bonusXp = 0, lang = "en" }) {
+function Dashboard({ p, go, goPractice = () => {}, askCoach = () => {}, practice, mastery, chapterProgress, bonusXp = 0, lang = "en" }) {
+  // The chapter a recommended topic lives in, so "Start lesson" / the hero can open Practice straight at that chapter
+  // instead of dropping the student on the hub. Falls back to the subject (chapter null) when the topic isn't found.
+  const chapterForTopic = (subject, topic) => getExercises(subject, lang).find((ex) => ex.topic === topic)?.chapter ?? null;
   const xp = p.xp + bonusXp;
   // "Today's exercises": Mathematics questions picked from the student's own progress (todaysExercises.js), chosen once a day.
   const subject = OPEN_PRACTICE_SUBJECTS.find((s) => fieldSubjects(p.field, p.foreignLanguage).includes(s)) ?? null;
@@ -2986,7 +2973,7 @@ function Dashboard({ p, go, practice, mastery, chapterProgress, bonusXp = 0, lan
   const openExercise = (id) => {
     const e = byId.get(id);
     if (e) practiceMemory(safeStorage(), "bac", p.userId).remember(e);
-    go("practice");
+    goPractice(e ? { subject: e.subject, chapter: e.chapter ?? null, exId: id } : null);
   };
   const todayText = {
     title: t(lang, "todayTitle"), sub: t(lang, "todaySub"), caughtUp: t(lang, "todayCaughtUp"), allDone: t(lang, "todayAllDone"),
@@ -2999,7 +2986,10 @@ function Dashboard({ p, go, practice, mastery, chapterProgress, bonusXp = 0, lan
       {/* Hero */}
       <WelcomeHeroCard
         userName={p.name} greeting="សួស្តី" message={t(lang, "heroMessage")}
-        onStartPlan={() => go("practice")} onAskCoach={() => go("coach")} lang={lang}
+        onStartPlan={() => (isPracticeLocked(p.recommendedLesson.subject)
+          ? goPractice()
+          : goPractice({ subject: p.recommendedLesson.subject, chapter: chapterForTopic(p.recommendedLesson.subject, p.recommendedLesson.topic) }))}
+        onAskCoach={() => go("coach")} lang={lang}
       />
 
       {/* On a phone: streak and level as two cards side by side, ahead of the study plan (desktop has one combined card beside it). */}
@@ -3010,7 +3000,7 @@ function Dashboard({ p, go, practice, mastery, chapterProgress, bonusXp = 0, lan
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Today's exercises */}
-        <TodaysExercisesCard rows={rows} text={todayText} loading={waiting} lang={lang} onOpen={openExercise} onMore={() => go("practice")} />
+        <TodaysExercisesCard rows={rows} text={todayText} loading={waiting} lang={lang} onOpen={openExercise} onMore={() => goPractice()} />
 
         {/* Streak + XP + Level (desktop: one card beside the plan; phones show the row above instead) */}
         <div className="eai-card p-6 hidden lg:flex flex-col gap-5 justify-center">
@@ -3020,12 +3010,21 @@ function Dashboard({ p, go, practice, mastery, chapterProgress, bonusXp = 0, lan
         </div>
       </div>
 
-      {/* Recommended next lesson */}
-      <RecommendedLessonCard
-        subject={subjectLabel(p.recommendedLesson.subject, lang)} title={topicLabel(p.recommendedLesson.topic, lang)}
-        description={t(lang, "targetsWeakest")} xpNote={`+${localizeNum(XP_PER_CORRECT, lang)} ${t(lang, "xpPerCorrect")}`}
-        imageUrl="/decor/math-formulas.svg" onStart={() => go("practice")} lang={lang}
-      />
+      {/* Recommended next lesson. If the recommended subject has no practice yet (Physics/Chemistry/Biology
+          today), the card routes to the AI coach instead of a dead-end practice screen — see RecommendedLessonCard. */}
+      {(() => {
+        const recLocked = isPracticeLocked(p.recommendedLesson.subject);
+        return (
+          <RecommendedLessonCard
+            subject={subjectLabel(p.recommendedLesson.subject, lang)} title={topicLabel(p.recommendedLesson.topic, lang)}
+            description={t(lang, "targetsWeakest")} xpNote={`+${localizeNum(XP_PER_CORRECT, lang)} ${t(lang, "xpPerCorrect")}`}
+            imageUrl="/decor/math-formulas.svg" locked={recLocked}
+            onStart={() => goPractice({ subject: p.recommendedLesson.subject, chapter: chapterForTopic(p.recommendedLesson.subject, p.recommendedLesson.topic) })}
+            onAsk={() => askCoach({ text: tf(lang, "coachSeedLocked", { subject: subjectLabel(p.recommendedLesson.subject, lang), topic: topicLabel(p.recommendedLesson.topic, lang) }), subject: p.recommendedLesson.subject })}
+            lang={lang}
+          />
+        );
+      })()}
 
       {/* Explore more */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -3188,7 +3187,7 @@ function Browse({ p, lang = "en", exam, tr, paperGate = () => ({ locked: false }
         </div>
       )}
       {note && <p className={`eai-ob-error flex items-center gap-1.5 ${lang === "km" ? "eai-km" : ""}`} role="alert"><AlertTriangle size={13} /> {note}</p>}
-      <div className="flex gap-2 overflow-x-auto pb-1 eai-scroll">
+      <div className="flex gap-2 overflow-x-auto pb-1 eai-scroll eai-xscroll">
         {YEARS.map((y) => (
           <button key={y} onClick={() => setYear(y)} className="eai-btn eai-focus px-4 py-2 text-sm flex-shrink-0"
             style={{ background: y === year ? "var(--primary)" : "var(--card)", color: y === year ? "#fff" : "var(--ink)", border: y === year ? "none" : "1px solid var(--line)" }}>
@@ -3206,7 +3205,7 @@ function Browse({ p, lang = "en", exam, tr, paperGate = () => ({ locked: false }
           const hasPaper = Boolean(pdf || images);
           const gate = paperGate(sub.s);
           return (
-            <div key={sub.s} className="eai-card eai-tile">
+            <div key={sub.s} className="eai-card eai-tile flex flex-col">
               <div className="flex items-start justify-between">
                 <SubjectIcon subject={sub.s} tile />
                 {sub.tag === "weak"
@@ -3219,6 +3218,9 @@ function Browse({ p, lang = "en", exam, tr, paperGate = () => ({ locked: false }
                 <span className="text-xs font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--bg-soft)", color: dc }}>{diffLabel(diff)}</span>
                 <span className={`text-xs eai-muted ${lang === "km" ? "eai-km" : ""}`}>{sub.m != null ? `${t(lang, "matchesLevel")} ${lang === "km" ? levelLabel(sub.level, lang) : sub.level.toLowerCase()}` : t(lang, "answerSheetReady")}</span>
               </div>
+              {/* The action area (locked notice, or the start / view / download buttons) is anchored to the bottom with
+                  mt-auto so every card in a row ends on the same line, however much the row's tallest card carries. */}
+              <div className="mt-auto">
               {gate.locked ? (
                 <PapersLock passed={gate.passed} total={gate.total} lang={lang} localize={localizeNum} onGo={onGoPractice} />
               ) : (
@@ -3251,6 +3253,7 @@ function Browse({ p, lang = "en", exam, tr, paperGate = () => ({ locked: false }
                 </div>
                 </>
               )}
+              </div>
             </div>
           );
         })}
@@ -3305,7 +3308,7 @@ function Exercises({ api, lang, tr }) {
 /* The subject pills at the top of both exercise screens: same look as the year pills in Browse. */
 function SubjectPills({ subject, onPick, lang }) {
   return (
-    <div className="flex gap-2 overflow-x-auto pb-1 eai-scroll">
+    <div className="flex gap-2 overflow-x-auto pb-1 eai-scroll eai-xscroll">
       {EXERCISE_SUBJECTS.map((s) => (
         <button key={s} onClick={() => onPick(s)} className={`eai-btn eai-focus px-4 py-2 text-sm flex-shrink-0 ${lang === "km" ? "eai-km" : ""}`}
           style={{ background: s === subject ? "var(--primary)" : "var(--card)", color: s === subject ? "#fff" : "var(--ink)", border: s === subject ? "none" : "1px solid var(--line)" }}>
@@ -3490,6 +3493,13 @@ function localizeExercise(subject, r, i, lang) {
     // were appended later; stage 0 marks a short formula quiz that PracticeSubject lists first.
     // Neither changes an exercise's id, which stays `${subject}-${position in the bank}`.
     chapterOrder: r.chapterOrder, stage: r.stage,
+    // Formula Mastery's tag (see src/data/mathematics/formulaMastery.js) -- carried through so every
+    // helper that filters a localized list by chapter (chapterProgress.js, formulaDrill.js,
+    // formulaSheet.js, PracticeSubject below) can tell a Formula Mastery question apart from the
+    // pre-existing ones and leave it out. Without this, `.kind` would be undefined on every localized
+    // exercise regardless of the raw bank item, and every `ex.kind == null` check downstream would be
+    // vacuously true for everything.
+    kind: r.kind,
   });
 }
 const gradeAnswer = (ex, val) => val != null && String(val).trim().toLowerCase() === String(ex.answer).trim().toLowerCase();
@@ -3510,10 +3520,24 @@ const STATUS = {
 };
 const diffColor = (d) => (d === "Hard" ? "var(--ember)" : d === "Medium" ? "var(--gold)" : "var(--jade)");
 
-function Practice({ p, practice, onAnswer, onOpen, lang = "en", chapterProgress, mastery, onSubmitQuiz }) {
+function Practice({ p, practice, onAnswer, onOpen, lang = "en", chapterProgress, mastery, onSubmitQuiz, formulaMastery, onSubmitFormulaMastery, errorText, askCoach = () => {}, initialTarget = null, onConsumeTarget = () => {} }) {
   const memory = useMemo(() => practiceMemory(safeStorage(), "bac", p.userId), [p.userId]);
-  const [subject, setSubject] = useState(() => { const s = memory.get()?.subject; return fieldSubjects(p.field, p.foreignLanguage).includes(s) && !isPracticeLocked(s) ? s : null; });
-  if (subject) return <PracticeSubject p={p} subject={subject} memory={memory} practice={practice} onAnswer={onAnswer} onOpen={onOpen} onBack={() => setSubject(null)} lang={lang} chapterProgress={chapterProgress} mastery={mastery} onSubmitQuiz={onSubmitQuiz} seedKey={String(p.userId ?? p.name ?? "")} />;
+  const isOpenSubject = (s) => fieldSubjects(p.field, p.foreignLanguage).includes(s) && !isPracticeLocked(s);
+  // A deep-link target (from the dashboard) opens its subject straight away; with no target we stay on the hub and
+  // never auto-dive from the remembered position — the hub offers an explicit Resume card instead.
+  const [subject, setSubject] = useState(() => (initialTarget?.subject && isOpenSubject(initialTarget.subject) ? initialTarget.subject : null));
+  const [targetChapter, setTargetChapter] = useState(() => initialTarget?.chapter ?? null);
+  useEffect(() => { if (initialTarget) onConsumeTarget(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- consumed once on mount
+
+  if (subject) return <PracticeSubject p={p} subject={subject} memory={memory} practice={practice} onAnswer={onAnswer} onOpen={onOpen} onBack={() => { setSubject(null); setTargetChapter(null); }} lang={lang} chapterProgress={chapterProgress} mastery={mastery} onSubmitQuiz={onSubmitQuiz}
+    formulaMastery={formulaMastery} onSubmitFormulaMastery={onSubmitFormulaMastery} errorText={errorText} seedKey={String(p.userId ?? p.name ?? "")} initialChapter={targetChapter} onConsumeInitialChapter={() => setTargetChapter(null)} />;
+
+  // The Math hub: what to resume (a remembered position in an open subject that still has unfinished work), then Browse.
+  const mem = memory.get();
+  const resume = mem && isOpenSubject(mem.subject) && getExercises(mem.subject, lang).some((ex) => !isExerciseDone(practice[ex.id]))
+    ? { subject: mem.subject, chapter: mem.chapter,
+        chapterLabel: mem.chapter ? (lang === "km" ? getExercises(mem.subject, lang).find((ex) => ex.chapter === mem.chapter)?.chapterKm || mem.chapter : mem.chapter) : null }
+    : null;
 
   return (
     <div className="space-y-5 eai-rise">
@@ -3521,8 +3545,24 @@ function Practice({ p, practice, onAnswer, onOpen, lang = "en", chapterProgress,
         <h2 className={`eai-display text-2xl font-extrabold ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "practiceTitle")}</h2>
         <p className={`eai-muted text-sm mt-1 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "practiceDesc")}</p>
       </div>
+
+      {resume && (
+        <button onClick={() => setSubject(resume.subject)}
+          className="eai-card eai-tile eai-focus w-full text-left flex items-center gap-3" style={{ borderColor: "color-mix(in srgb, var(--primary) 35%, var(--line))" }}>
+          <div className="grid place-items-center rounded-xl flex-shrink-0" style={{ width: 42, height: 42, background: "var(--primary-soft)" }}><RotateCcw size={20} style={{ color: "var(--primary)" }} /></div>
+          <div className="min-w-0 flex-1">
+            <p className={`text-sm font-bold ${lang === "km" ? "eai-km" : ""}`} style={{ color: "var(--primary)" }}>{t(lang, "resumePractice")}</p>
+            <p className={`text-xs eai-muted truncate ${lang === "km" ? "eai-km" : ""}`}>{subjectLabel(resume.subject, lang)}{resume.chapterLabel ? ` · ${resume.chapterLabel}` : ""}</p>
+          </div>
+          <ChevronRight size={18} className="eai-muted flex-shrink-0" />
+        </button>
+      )}
+
+      <p className={`text-xs font-bold uppercase tracking-wide eai-muted -mb-1 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "browsePractice")}</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {/* Open subjects first; locked ones follow as greyed-out "Coming soon" cards that can't be opened. */}
+        {/* Open subjects first; locked ones follow. A locked subject has no in-app practice yet, so instead
+            of a dead greyed-out tile it stays tappable and routes to the AI coach (seeded with a question
+            about the subject) — the same bridge the dashboard's recommended-lesson card uses. */}
         {[...fieldSubjects(p.field, p.foreignLanguage)].sort((a, b) => isPracticeLocked(a) - isPracticeLocked(b)).map((s) => {
           const list = getExercises(s, lang);
           const doneN = list.filter((ex) => isExerciseDone(practice[ex.id])).length;
@@ -3530,9 +3570,10 @@ function Practice({ p, practice, onAnswer, onOpen, lang = "en", chapterProgress,
           const isWeak = p.weak.some((w) => w.s === s);
           const locked = isPracticeLocked(s);
           return (
-            <button key={s} onClick={() => !locked && setSubject(s)} disabled={locked} aria-disabled={locked}
-              title={locked ? t(lang, "comingSoon") : undefined}
-              className={`eai-card text-left ${locked ? "cursor-not-allowed" : "eai-tile eai-focus"}`} style={locked ? { opacity: 0.55 } : undefined}>
+            <button key={s}
+              onClick={() => (locked ? askCoach({ text: tf(lang, "coachSeedSubject", { subject: subjectLabel(s, lang) }), subject: s }) : setSubject(s))}
+              title={locked ? t(lang, "practiceComingSoonCoach") : undefined}
+              className="eai-card text-left eai-tile eai-focus flex flex-col" style={locked ? { opacity: 0.9 } : undefined}>
               <div className="flex items-center justify-between">
                 <SubjectIcon subject={s} tile />
                 {locked ? (
@@ -3542,11 +3583,27 @@ function Practice({ p, practice, onAnswer, onOpen, lang = "en", chapterProgress,
                 ) : isWeak && <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${lang === "km" ? "eai-km" : ""}`} style={{ background: "var(--ember-soft)", color: "var(--ember)" }}>{t(lang, "focusArea")}</span>}
               </div>
               <h3 className={`eai-display font-bold mt-3 ${lang === "km" ? "eai-km" : ""}`}>{subjectLabel(s, lang)}</h3>
-              <p className={`text-xs eai-muted mt-0.5 ${lang === "km" ? "eai-km" : ""}`}>{list.length} {t(lang, "exercisesAutoGraded")}</p>
-              <div className="h-1.5 rounded-full eai-soft mt-3 overflow-hidden">
-                <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "var(--jade)" }} />
-              </div>
-              <p className={`text-xs eai-muted mt-1.5 ${lang === "km" ? "eai-km" : ""}`}>{doneN}/{list.length} {t(lang, "completedWord")}</p>
+              {/* The footer (progress for an open subject, the coach link for a locked one) is pushed to the bottom with
+                  mt-auto, so every card in a row ends on the same line and no card is left with ragged empty space when a
+                  taller sibling (Mathematics, with its progress bar) sets the row height. */}
+              {locked ? (
+                <>
+                  <p className={`text-xs eai-muted mt-0.5 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "practiceComingSoonShort")}</p>
+                  <p className={`text-xs font-semibold mt-auto pt-4 flex items-center gap-1 ${lang === "km" ? "eai-km" : ""}`} style={{ color: "var(--primary)" }}>
+                    <Sparkles size={13} /> {t(lang, "askTheCoach")}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className={`text-xs eai-muted mt-0.5 ${lang === "km" ? "eai-km" : ""}`}>{list.length} {t(lang, "exercisesAutoGraded")}</p>
+                  <div className="mt-auto pt-4">
+                    <div className="h-1.5 rounded-full eai-soft overflow-hidden">
+                      <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "var(--jade)" }} />
+                    </div>
+                    <p className={`text-xs eai-muted mt-1.5 ${lang === "km" ? "eai-km" : ""}`}>{doneN}/{list.length} {t(lang, "completedWord")}</p>
+                  </div>
+                </>
+              )}
             </button>
           );
         })}
@@ -3608,7 +3665,7 @@ function ContinueButton({ list, session, doneN, lang }) {
 /* Chapter subjects also offer each chapter's Master Quiz. `chapterProgress(subject)` is what the server (or this session) knows
    about the quizzes, or null while that is not known; `mastery` is the topic-mastery store (for Test out); `onSubmitQuiz` sends
    a finished quiz to be graded (see submitChapterQuiz in App). */
-function PracticeSubject({ p, subject, memory, practice, onAnswer, onOpen, onBack, lang = "en", chapterProgress, mastery, onSubmitQuiz, seedKey = "" }) {
+function PracticeSubject({ p, subject, memory, practice, onAnswer, onOpen, onBack, lang = "en", chapterProgress, mastery, onSubmitQuiz, formulaMastery, onSubmitFormulaMastery, errorText, seedKey = "", initialChapter = null, onConsumeInitialChapter = () => {} }) {
   const fullList = getExercises(subject, lang);
   // Subjects whose bank entries carry a chapter (currently History, Biology, Physics, Chemistry, Mathematics) get an extra
   // chapter-picker step before the exercise list; every other subject is unaffected.
@@ -3617,19 +3674,31 @@ function PracticeSubject({ p, subject, memory, practice, onAnswer, onOpen, onBac
   // (chapterProgress.js). `progress` is null while the quiz results are not known, and then no quiz is offered.
   const progress = hasChapters ? (chapterProgress?.(subject) ?? null) : null;
   const quizAvailable = progress != null;
+  // Formula Mastery's own chapter state (a separate learning system, see FormulaMastery.jsx's header) -- server mode
+  // only, so `formulaMastery` is undefined/returns null in the browser-only prototype and every row below simply
+  // gets `formulaMasteryMastered: false` (the button itself is only ever offered when SERVER_MODE, further down).
+  const fmSubject = formulaMastery?.(subject) ?? null;
   const chapterRows = hasChapters
     ? chapterStates(fullList, practice, progress).map((r) => ({
       ...r, canTestOut: quizAvailable && (r.state === "available" || r.state === "inProgress") && testOutEligible(fullList, r.key, mastery?.[subject]),
       drillCount: drillPool(fullList, r.key).length,
       formulaCount: chapterFormulas(fullList, r.key).length,
+      formulaMasteryCount: formulaMasteryPool(fullList, r.key).length,
+      formulaMasteryMastered: Boolean(formulaMasteryFromServer(fmSubject, r.key)?.mastered),
     }))
     : [];
-  const [pickedChapter, setChapter] = useState(() => { const s = memory.get(); return s?.subject === subject ? s.chapter : null; });
+  // A deep-linked chapter (from a dashboard recommendation) opens straight away; otherwise fall back to the remembered one.
+  const [pickedChapter, setChapter] = useState(() => { if (initialChapter != null) return initialChapter; const s = memory.get(); return s?.subject === subject ? s.chapter : null; });
+  useEffect(() => { if (initialChapter != null) onConsumeInitialChapter(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- consumed once on mount
   // The quick Formula drill: review, not progress — open for any chapter, even a locked one, and closed
   // without touching `pickedChapter` or anything saved.
   const [drillChapter, setDrillChapter] = useState(null);
   // The read-only Formula sheet: same rule as the drill above — pure review, open for any chapter, nothing saved.
   const [sheetChapter, setSheetChapter] = useState(null);
+  // Formula Mastery: unlike the drill/sheet pair above it DOES save progress (its own, via onSubmitFormulaMastery),
+  // but opening/closing it is still plain navigation like them -- nothing here is lost by leaving early except the
+  // current pass through its practice stages (see FormulaMastery.jsx's header).
+  const [formulaMasteryChapter, setFormulaMasteryChapter] = useState(null);
   const [quiz, setQuiz] = useState(null); // { chapter, attemptId, alreadyPassed, ids } while a Master Quiz is on screen
   // The chapter on screen. A remembered or tapped chapter that is locked (or no longer exists) is not opened: back to the list.
   const chapter = pickedChapter != null && chapterRows.some((r) => r.key === pickedChapter && r.state !== "locked") ? pickedChapter : null;
@@ -3646,8 +3715,11 @@ function PracticeSubject({ p, subject, memory, practice, onAnswer, onOpen, onBac
   // students warm up on the lesson's formulas before the longer questions. The sort is stable, so
   // each group keeps its authored order.
   const stageOf = (ex) => ex.stage ?? 1;
+  // A Formula Mastery question (ex.kind set) is excluded from the ordinary practice session: it is its
+  // own, separate learning system, reachable only through its own screen -- not mixed into the formula
+  // quiz / practice problems a student works through here.
   const list = hasChapters
-    ? fullList.filter((ex) => ex.chapter === chapter).sort((a, b) => stageOf(a) - stageOf(b))
+    ? fullList.filter((ex) => ex.chapter === chapter && ex.kind == null).sort((a, b) => stageOf(a) - stageOf(b))
     : fullList;
   // Selected-chapter state above is always the stable English key so it survives a language
   // toggle intact (the exercise bank's Khmer name isn't derived until display time) — this helper
@@ -3690,9 +3762,15 @@ function PracticeSubject({ p, subject, memory, practice, onAnswer, onOpen, onBac
   if (session.finished) {
     const members = setIndexes(list, session.finished.from);
     const upcoming = nextSetStart(list, session.isDone, session.finished.from);
+    // Topic-level progress + the single clearest next step. Inside a chapter we show how far the chapter now is
+    // (solved toward the Master Quiz) and, once this set has pushed it over the line, offer the newly-unlocked quiz.
+    const finishedRow = hasChapters ? chapterRow : null;
+    const chapterStat = finishedRow ? { name: chapterLabel(chapter), solved: finishedRow.solved, total: finishedRow.total, percent: finishedRow.percent } : null;
+    const quizNowReady = Boolean(finishedRow && quizAvailable && finishedRow.state === "quizReady");
     return (
       <SetComplete name={setName(session.finished.from)} total={members.length} setKey={list[members[0]].id} retried={members.filter((j) => session.missed[list[j].id]).length}
-        onNextSet={upcoming != null ? () => session.start(upcoming) : null} onBack={session.leaveFinished} lang={lang} glass />
+        onNextSet={upcoming != null ? () => session.start(upcoming) : null} onBack={session.leaveFinished} lang={lang} glass
+        chapterStat={chapterStat} quizReady={quizNowReady} onTakeQuiz={quizNowReady ? () => startQuiz(chapter) : undefined} />
     );
   }
 
@@ -3727,13 +3805,27 @@ function PracticeSubject({ p, subject, memory, practice, onAnswer, onOpen, onBac
     );
   }
 
+  // Formula Mastery DOES save progress (unlike the two pure-review screens above), via the server-mode-only
+  // onSubmitFormulaMastery -- SERVER_MODE itself is what decides whether ChapterList is ever given an
+  // onFormulaMastery to call in the first place (below), so this branch is only ever reached with a server to
+  // save to.
+  if (formulaMasteryChapter) {
+    return (
+      <FormulaMastery chapterName={chapterLabel(formulaMasteryChapter)} list={fullList} chapterKey={formulaMasteryChapter}
+        grade={gradeAnswerAny} lang={lang} mastery={formulaMasteryFromServer(fmSubject, formulaMasteryChapter)}
+        onSubmit={(payload) => onSubmitFormulaMastery({ subject, chapter: formulaMasteryChapter, ...payload })}
+        errorText={errorText} onExit={() => setFormulaMasteryChapter(null)} />
+    );
+  }
+
   if (hasChapters && chapter == null) {
     return (
       <div className="space-y-5 eai-rise">
         <button onClick={onBack} className={`eai-focus flex items-center gap-1 text-sm eai-muted ${lang === "km" ? "eai-km" : ""}`}><ChevronLeft size={16} /> {t(lang, "allSubjects")}</button>
         <h2 className={`eai-display text-2xl font-extrabold flex items-center gap-2 ${lang === "km" ? "eai-km" : ""}`}>{subjectLabel(subject, lang)}<RomdoulSprig size={34} /></h2>
         <div>
-          <ChapterList rows={chapterRows} labelOf={chapterLabel} lang={lang} localize={localizeNum} onOpen={setChapter} onDrill={setDrillChapter} onFormulaSheet={setSheetChapter} />
+          <ChapterList rows={chapterRows} labelOf={chapterLabel} lang={lang} localize={localizeNum} onOpen={setChapter} onDrill={setDrillChapter} onFormulaSheet={setSheetChapter}
+            onFormulaMastery={SERVER_MODE ? setFormulaMasteryChapter : undefined} />
         </div>
       </div>
     );
@@ -3746,7 +3838,7 @@ function PracticeSubject({ p, subject, memory, practice, onAnswer, onOpen, onBac
     <div className="space-y-5 eai-rise">
       <button onClick={backToList} className={`eai-focus flex items-center gap-1 text-sm eai-muted ${lang === "km" ? "eai-km" : ""}`}><ChevronLeft size={16} /> {hasChapters ? t(lang, "allChapters") : t(lang, "allSubjects")}</button>
       <div className="eai-card">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className={`eai-display text-2xl font-extrabold ${lang === "km" ? "eai-km" : ""}`}>{hasChapters ? chapterLabel(chapter) : subjectLabel(subject, lang)}</h2>
@@ -3757,6 +3849,39 @@ function PracticeSubject({ p, subject, memory, practice, onAnswer, onOpen, onBac
           <div className="flex items-center gap-3"><ContinueButton list={list} session={session} doneN={doneN} lang={lang} /><Ring value={pct} size={60} color="var(--jade)"><span className="eai-display font-bold text-xs">{pct}%</span></Ring></div>
         </div>
       </div>
+
+      {/* The chapter's path at a glance, so the sequence is clear: (Formula quiz →) Practice → Master Quiz. Pure
+          orientation — no taps — reflecting where the student is: a step is done (jade check), the current one (primary),
+          or still ahead (muted). The Formula-quiz step only appears when the chapter actually has formula-quiz questions. */}
+      {hasChapters && chapterRow && (() => {
+        const drillList = list.filter((e) => stageOf(e) === 0);
+        const hasDrill = drillList.length > 0;
+        const drillDone = hasDrill && drillList.every((e) => isExerciseDone(practice[e.id]));
+        const quizUnlocked = chapterRow.state === "quizReady" || chapterRow.state === "passed" || chapterRow.state === "mastered";
+        const quizPassed = chapterRow.state === "passed" || chapterRow.state === "mastered";
+        const steps = [
+          ...(hasDrill ? [{ key: "fq", label: t(lang, "setNameFormulas"), done: drillDone, active: !drillDone }] : []),
+          { key: "pr", label: t(lang, "stepPractice"), done: quizUnlocked, active: (hasDrill ? drillDone : true) && !quizUnlocked },
+          { key: "mq", label: t(lang, "masterQuizShort"), done: quizPassed, active: quizUnlocked && !quizPassed },
+        ];
+        return (
+          <div className="eai-card">
+            <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-2" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+              {steps.map((s, i) => (
+                <React.Fragment key={s.key}>
+                  {i > 0 && <ChevronRight size={14} className="eai-muted flex-shrink-0" aria-hidden="true" />}
+                  <li className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full ${lang === "km" ? "eai-km" : ""}`}
+                    style={s.done ? { background: "var(--jade-soft)", color: "var(--jade)" } : s.active ? { background: "var(--primary-soft)", color: "var(--primary)" } : { background: "var(--bg-soft)", color: "var(--muted)" }}>
+                    {s.done ? <CheckCircle2 size={13} className="flex-shrink-0" /> : <span className="grid place-items-center rounded-full flex-shrink-0 eai-display" style={{ width: 15, height: 15, border: "1.5px solid currentColor", fontSize: 9, lineHeight: 1 }}>{localizeNum(i + 1, lang)}</span>}
+                    {s.label}
+                  </li>
+                </React.Fragment>
+              ))}
+            </ol>
+            <p className={`text-xs eai-muted mt-2 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "chapterPathNote")}</p>
+          </div>
+        );
+      })()}
 
       {hasChapters && (
         <QuizCard row={chapterRow} available={quizAvailable} canTestOut={Boolean(chapterRow?.canTestOut)} lang={lang} localize={localizeNum} onStart={() => startQuiz(chapter)} />
@@ -3788,8 +3913,8 @@ function PracticeSubject({ p, subject, memory, practice, onAnswer, onOpen, onBac
             <div className="eai-card flex flex-wrap items-center gap-3">
               <div className="grid place-items-center rounded-xl flex-shrink-0 eai-display font-bold" style={{ width: 36, height: 36, background: "var(--bg-soft)", color: "var(--muted)" }}>{setIndexes(list, i).indexOf(i) + 1}</div>
               <div className="min-w-0 flex-1" style={{ minWidth: 180 }}>
-                <p className="text-sm font-semibold truncate">{ex.prompt}</p>
-                <div className="flex items-center gap-2 mt-1">
+                <p className="text-sm font-semibold break-words sm:truncate">{ex.prompt}</p>
+                <div className="flex flex-wrap items-center gap-2 mt-1">
                   <span className={`text-xs px-2 py-0.5 rounded-full eai-soft eai-muted ${lang === "km" ? "eai-km" : ""}`}>{topicLabel(ex.topic, lang)}</span>
                   <span className="text-xs font-semibold" style={{ color: diffColor(ex.difficulty) }}>{ex.difficulty}</span>
                   <span className={`text-xs font-semibold flex items-center gap-1 ${lang === "km" ? "eai-km" : ""}`} style={{ color: st.color }}><st.icon size={12} /> {lang === "km" ? t(lang, `status_${status}`) : st.label}</span>
@@ -3907,7 +4032,7 @@ function ExercisePlayer({ ex, entry, subject, index, total, progress, isRetry = 
                   <button key={opt} disabled={submitted} onClick={() => setChoice(opt)}
                     className="eai-ex-option eai-focus"
                     style={{ background: bg, border: `1.5px solid ${bd}`, color: col, cursor: submitted ? "default" : "pointer" }}>
-                    {opt}
+                    <span className="eai-ex-option-text">{opt}</span>
                     {submitted && isAnswer && <CheckCircle2 size={17} />}
                     {submitted && chosen && !isAnswer && <XCircle size={17} />}
                   </button>
@@ -3996,7 +4121,11 @@ function ExercisePlayer({ ex, entry, subject, index, total, progress, isRetry = 
    the next set of the lesson, e.g. the practice problems after the formula quiz. The owl celebrates
    (dances) with a bigger speech bubble beside it: a "flawless" line when nothing had to be retried, a
    "you never gave up" one when some questions did. */
-function SetComplete({ name, total, retried, setKey, onNextSet, onBack, lang = "en", glass = false }) {
+/* `chapterStat` ({ name, solved, total, percent }) and `quizReady`/`onTakeQuiz` are optional context, set only when the
+   finished set belongs to a chapter: they add a topic-level progress readout and, once the set unlocks the Master Quiz,
+   turn "take it now" into the screen's single primary next step. The University track omits them, so its screen is
+   unchanged. "Next set" (more practice still to do in this chapter) always outranks the quiz as the next step. */
+function SetComplete({ name, total, retried, setKey, onNextSet, onBack, lang = "en", glass = false, chapterStat = null, quizReady = false, onTakeQuiz }) {
   const km = lang === "km" ? "eai-km" : "";
   const summary = retried === 0 ? t(lang, "setCompleteClean") : t(lang, retried === 1 ? "setCompleteRetriedOne" : "setCompleteRetriedMany").replace("{n}", retried);
   // Picked once per visit (lazy initial state), not on every render, so the line doesn't change under the student.
@@ -4004,6 +4133,14 @@ function SetComplete({ name, total, retried, setKey, onNextSet, onBack, lang = "
   // OwlMascot reads its trigger's nonce when it mounts, so the dance has to be requested after mount.
   const celebrate = useRef({ type: "dance", nonce: 0, duration: 4.5 });
   useEffect(() => { celebrate.current = { ...celebrate.current, nonce: celebrate.current.nonce + 1 }; }, []);
+  // The one clearest next step. Finishing the rest of the chapter's practice comes before the quiz; the quiz comes
+  // before simply going back. Whatever is primary, Back is always available as the quiet alternative.
+  const canQuiz = quizReady && typeof onTakeQuiz === "function";
+  const primary = onNextSet
+    ? { label: t(lang, "nextSetBtn"), onClick: onNextSet }
+    : canQuiz
+      ? { label: t(lang, "takeQuizNext"), onClick: onTakeQuiz }
+      : null;
   return (
     <div className="space-y-5 eai-rise">
       <div className="eai-card text-center">
@@ -4018,11 +4155,32 @@ function SetComplete({ name, total, retried, setKey, onNextSet, onBack, lang = "
         </h2>
         <p className={`eai-muted text-sm mt-1 ${km}`}>{name} · {total}/{total} {t(lang, "completedWord")}</p>
         <p className={`text-sm mt-4 ${km}`}>{summary}</p>
+
+        {/* Topic-level progress: how far the whole chapter now is (solved toward the Master Quiz), not just this set. */}
+        {chapterStat && chapterStat.total > 0 && (
+          <div className="mt-5 mx-auto text-left" style={{ maxWidth: 360 }}>
+            <div className="flex items-baseline justify-between gap-2">
+              <p className={`text-sm font-semibold min-w-0 break-words ${km}`} style={{ overflowWrap: "anywhere" }}>{chapterStat.name}</p>
+              <p className={`text-xs eai-muted flex-shrink-0 ${km}`}>{localizeNum(chapterStat.solved, lang)}/{localizeNum(chapterStat.total, lang)} {t(lang, "solvedWord")}</p>
+            </div>
+            <div className="relative h-1.5 rounded-full eai-soft mt-1.5 overflow-hidden" aria-hidden="true">
+              <div className="h-full rounded-full" style={{ width: `${chapterStat.percent}%`, background: canQuiz ? "var(--primary)" : "var(--jade)" }} />
+            </div>
+            {canQuiz && <p className={`text-xs mt-1.5 font-semibold ${km}`} style={{ color: "var(--primary)" }}>{t(lang, "quizUnlockedNote")}</p>}
+          </div>
+        )}
+
         <div className="mt-5"><TreasureBox setKey={setKey} total={total} retried={retried} lang={lang} /></div>
         <div className="flex flex-wrap justify-center gap-2 mt-6">
-          {onNextSet && (
-            <button onClick={onNextSet} className={`eai-btn ${glass ? "eai-glass" : "text-white"} eai-focus py-2.5 px-4 text-sm flex items-center gap-1.5 ${km}`} style={glass ? undefined : { background: "var(--primary)" }}>
-              {t(lang, "nextSetBtn")} <ChevronRight size={15} />
+          {primary && (
+            <button onClick={primary.onClick} className={`eai-btn ${glass ? "eai-glass" : "text-white"} eai-focus py-2.5 px-4 text-sm flex items-center gap-1.5 ${km}`} style={glass ? undefined : { background: "var(--primary)" }}>
+              {primary.label} <ChevronRight size={15} />
+            </button>
+          )}
+          {/* When Next set is primary but the quiz is also unlocked, keep it reachable as a secondary action. */}
+          {onNextSet && canQuiz && (
+            <button onClick={onTakeQuiz} className={`eai-btn ${glass ? "eai-glass" : "eai-soft"} eai-focus py-2.5 px-4 text-sm flex items-center gap-1.5 ${km}`} style={glass ? undefined : { color: "var(--ink)" }}>
+              {t(lang, "takeQuizNext")} <ChevronRight size={15} />
             </button>
           )}
           <button onClick={onBack} className={`eai-btn ${glass ? "eai-glass" : "eai-soft"} eai-focus py-2.5 px-4 text-sm ${km}`} style={glass ? undefined : { color: "var(--ink)" }}>{t(lang, "backToList")}</button>
@@ -4127,7 +4285,7 @@ function UniversityPracticeCourse({ course, major, memory, uniPractice, onAnswer
     <div className="space-y-5 eai-rise">
       <button onClick={onBack} className={`eai-focus flex items-center gap-1 text-sm eai-muted ${lang === "km" ? "eai-km" : ""}`}><ChevronLeft size={16} /> {t(lang, "allSubjects")}</button>
       <div className="eai-card">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="eai-display text-2xl font-extrabold">{courseTitle}</h2>
@@ -4148,8 +4306,8 @@ function UniversityPracticeCourse({ course, major, memory, uniPractice, onAnswer
             <div key={ex.id} className="eai-card flex flex-wrap items-center gap-3">
               <div className="grid place-items-center rounded-xl flex-shrink-0 eai-display font-bold" style={{ width: 36, height: 36, background: "var(--bg-soft)", color: "var(--muted)" }}>{setIndexes(list, i).indexOf(i) + 1}</div>
               <div className="min-w-0 flex-1" style={{ minWidth: 180 }}>
-                <p className="text-sm font-semibold truncate">{ex.prompt}</p>
-                <div className="flex items-center gap-2 mt-1">
+                <p className="text-sm font-semibold break-words sm:truncate">{ex.prompt}</p>
+                <div className="flex flex-wrap items-center gap-2 mt-1">
                   <span className={`text-xs px-2 py-0.5 rounded-full eai-soft eai-muted ${lang === "km" ? "eai-km" : ""}`}>{topicLabel(ex.topic, lang)}</span>
                   <span className="text-xs font-semibold" style={{ color: diffColor(ex.difficulty) }}>{ex.difficulty}</span>
                   <span className={`text-xs font-semibold flex items-center gap-1 ${lang === "km" ? "eai-km" : ""}`} style={{ color: st.color }}><st.icon size={12} /> {lang === "km" ? t(lang, `status_${status}`) : st.label}</span>
@@ -4285,11 +4443,14 @@ function DiagnosticResults({ reg, dark, topicMastery, onComplete, lang = "en" })
     const topics = SUBJECT_TOPICS[s] || [];
     const scores = topics.map((t) => topicMastery[s]?.[t]?.score).filter((x) => x != null);
     const m = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
-    return { s, m, level: masteryLevel(m) };
+    return { s, m, level: masteryLevel(m), locked: isPracticeLocked(s) };
   });
   const known = rows.filter((r) => r.m != null);
   const overall = known.length ? Math.round(known.reduce((a, b) => a + b.m, 0) / known.length) : null;
   const overallLevel = masteryLevel(overall);
+  // Subjects we just assessed but can't practise in-app yet (Physics/Chemistry/Biology today). We say so
+  // here and point to the AI coach, so the results don't imply a practice path that isn't there.
+  const lockedNames = rows.filter((r) => r.locked).map((r) => subjectLabel(r.s, lang));
 
   return (
     <div className={`eai-root ${dark ? "theme-dark" : "theme-light"} ${lang === "km" ? "eai-km-root" : ""}`} style={{ minHeight: "100vh" }}>
@@ -4308,7 +4469,10 @@ function DiagnosticResults({ reg, dark, topicMastery, onComplete, lang = "en" })
             <div className="space-y-3">
               {rows.map((r) => (
                 <div key={r.s} className="flex items-center gap-3">
-                  <span className="text-sm font-semibold w-32 truncate">{r.s}</span>
+                  <span className="text-sm font-semibold w-32 truncate flex items-center gap-1.5">
+                    {subjectLabel(r.s, lang)}
+                    {r.locked && <Lock size={11} className="eai-muted flex-shrink-0" aria-label={t(lang, "comingSoon")} />}
+                  </span>
                   <div className="flex-1 h-2.5 rounded-full eai-soft overflow-hidden">
                     <div className="h-full rounded-full" style={{ width: `${r.m ?? 0}%`, background: LEVEL_COLOR[r.level] }} />
                   </div>
@@ -4317,6 +4481,12 @@ function DiagnosticResults({ reg, dark, topicMastery, onComplete, lang = "en" })
                 </div>
               ))}
             </div>
+            <p className={`text-xs eai-muted mt-4 leading-relaxed ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "examReadyMeans")}</p>
+            {lockedNames.length > 0 && (
+              <p className={`text-xs mt-2 leading-relaxed ${lang === "km" ? "eai-km" : ""}`} style={{ color: "var(--gold)" }}>
+                {tf(lang, "diagBridgeNote", { subjects: lockedNames.join(", ") })}
+              </p>
+            )}
           </div>
 
           <button onClick={onComplete} className={`eai-btn eai-glass eai-focus w-full mt-5 py-3 text-sm flex items-center justify-center gap-2 ${lang === "km" ? "eai-km" : ""}`}>
@@ -5046,7 +5216,7 @@ function LeaderboardCard({ leaderboard, lang = "en" }) {
   );
 }
 
-function Progress({ p, practice = {}, bonusXp = 0, lang = "en", weeklyStudyHours = [], leaderboard = null }) {
+function Progress({ p, practice = {}, bonusXp = 0, lang = "en", weeklyStudyHours = [], leaderboard = null, askCoach = () => {}, onPractice = () => {} }) {
   const xp = p.xp + bonusXp;
   const [openSubject, setOpenSubject] = useState(null);
   const weeklyTotalHours = weeklyStudyHours.reduce((sum, x) => sum + x.h, 0);
@@ -5117,7 +5287,16 @@ function Progress({ p, practice = {}, bonusXp = 0, lang = "en", weeklyStudyHours
             ))}
           </div>
           <p className={`text-xs eai-muted mt-4 leading-relaxed ${lang === "km" ? "eai-km" : ""}`}>
+            {t(lang, "readinessWhat")}{" "}
+            {p.readiness.evidence?.assessed > 0
+              ? tf(lang, "readinessEvidence", { assessed: localizeNum(p.readiness.evidence.assessed, lang), total: localizeNum(p.readiness.evidence.total, lang) })
+              : t(lang, "readinessEvidenceNone")}
+          </p>
+          <p className={`text-xs eai-muted mt-2 leading-relaxed ${lang === "km" ? "eai-km" : ""}`}>
             {t(lang, "estimateNotGuarantee")} {p.priorityTopic && <>{t(lang, "liftingWillMove1")} <span style={{ color: "var(--ember)", fontWeight: 600 }}>{topicLabel(p.priorityTopic.t, lang)}</span> {t(lang, "liftingWillMove2")}</>}
+          </p>
+          <p className={`text-xs eai-muted mt-2 leading-relaxed ${lang === "km" ? "eai-km" : ""}`} style={{ opacity: 0.85 }}>
+            {t(lang, "examReadyMeans")}
           </p>
         </div>
 
@@ -5143,6 +5322,55 @@ function Progress({ p, practice = {}, bonusXp = 0, lang = "en", weeklyStudyHours
           </div>
         </div>
       </div>
+
+      {/* What's moving your score — names the specific topics behind the readiness estimate and gives one
+          concrete next step (practice if the subject is open, else the AI coach), so the number isn't a
+          black box. Hidden until there's at least one assessed topic to talk about. */}
+      {(() => {
+        const assessed = p.subjects.flatMap((s) => s.topics.filter((tp) => tp.score != null).map((tp) => ({ t: tp.t, subject: s.s, score: tp.score })));
+        if (!assessed.length) return null;
+        const drags = [...assessed].sort((a, b) => a.score - b.score).filter((x) => x.score < 75).slice(0, 3);
+        const strengths = [...assessed].sort((a, b) => b.score - a.score).filter((x) => x.score >= 75).slice(0, 2);
+        const next = p.recommendedLesson;
+        const nextLocked = next && isPracticeLocked(next.subject);
+        const TopicRow = ({ x }) => (
+          <div className="flex items-center gap-2 mt-2">
+            <span className={`text-xs font-medium truncate ${lang === "km" ? "eai-km" : ""}`} style={{ width: 96 }}>{topicLabel(x.t, lang)}</span>
+            <span className={`text-[11px] eai-muted truncate flex-1 ${lang === "km" ? "eai-km" : ""}`}>{subjectLabel(x.subject, lang)}</span>
+            <div className="w-14 h-1.5 rounded-full eai-soft overflow-hidden"><div className="h-full rounded-full" style={{ width: `${x.score}%`, background: LEVEL_COLOR[masteryLevel(x.score)] }} /></div>
+            <span className="text-xs font-bold w-8 text-right eai-display">{localizeNum(x.score, lang)}%</span>
+          </div>
+        );
+        return (
+          <div className="eai-card">
+            <CardHead title={t(lang, "whatsMoving")} />
+            <p className={`text-xs eai-muted -mt-2 mb-4 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "whatsMovingDesc")}</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
+              <div>
+                <p className={`text-xs font-bold uppercase tracking-wide ${lang === "km" ? "eai-km" : ""}`} style={{ color: "var(--ember)" }}>{t(lang, "biggestDrags")}</p>
+                {drags.length ? drags.map((x) => <TopicRow key={`${x.subject}-${x.t}`} x={x} />) : <p className={`text-xs eai-muted mt-2 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "allTopicsStrong")}</p>}
+              </div>
+              <div>
+                <p className={`text-xs font-bold uppercase tracking-wide ${lang === "km" ? "eai-km" : ""}`} style={{ color: "var(--jade)" }}>{t(lang, "yourStrengths")}</p>
+                {strengths.length ? strengths.map((x) => <TopicRow key={`${x.subject}-${x.t}`} x={x} />) : <p className={`text-xs eai-muted mt-2 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "buildStrengthsHint")}</p>}
+              </div>
+            </div>
+            {next && (
+              <div className="mt-5 flex items-center justify-between gap-3 p-3 rounded-2xl eai-soft">
+                <div className="min-w-0">
+                  <p className={`text-xs eai-muted ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "yourNextStep")}</p>
+                  <p className={`text-sm font-semibold truncate ${lang === "km" ? "eai-km" : ""}`}>{subjectLabel(next.subject, lang)} · {topicLabel(next.topic, lang)}</p>
+                </div>
+                <button
+                  onClick={() => (nextLocked ? askCoach({ text: tf(lang, "coachSeedLocked", { subject: subjectLabel(next.subject, lang), topic: topicLabel(next.topic, lang) }), subject: next.subject }) : onPractice())}
+                  className={`eai-focus text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1 flex-shrink-0 ${lang === "km" ? "eai-km" : ""}`} style={{ background: "var(--primary)", color: "#fff" }}>
+                  {nextLocked ? <><Sparkles size={13} /> {t(lang, "askTheCoach")}</> : <>{t(lang, "startLesson")} <ArrowRight size={13} /></>}
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       <LeaderboardCard leaderboard={leaderboard} lang={lang} />
 
@@ -6557,7 +6785,7 @@ const COACH_MODE_IDS_HIGHSCHOOL = ["study", "exam", "major"];
 const NO_MESSAGES = [];
 const COACH_RAIL_KEY = "bondus_coach_rail"; // "0" once the student hides the side list on a wide screen
 
-function Coach({ p, lang = "en", userKey = null, onUpgrade = null }) {
+function Coach({ p, lang = "en", userKey = null, onUpgrade = null, initialSeed = null, onConsumeSeed = null }) {
   const isUni = p.educationLevel === "university";
   const availableModeIds = isUni ? COACH_MODE_IDS_UNIVERSITY : COACH_MODE_IDS_HIGHSCHOOL;
   // Saved chats (coachHistory.js): read once when the Coach opens, written back as they change. A chat belongs to one mode;
@@ -6565,19 +6793,25 @@ function Coach({ p, lang = "en", userKey = null, onUpgrade = null }) {
   const [saved] = useState(() => loadHistory(safeStorage(), userKey));
   const [chats, setChats] = useState(saved.chats);
   const [activeByMode, setActiveByMode] = useState(saved.active);
-  const [mode, setMode] = useState(() => reopenMode(saved, availableModeIds) ?? (isUni ? "university" : "study"));
+  // A seed (e.g. "ask the coach" from the dashboard for a subject that has no practice yet) opens the
+  // study coach with a question pre-filled; consumed once so it never re-applies on a later visit.
+  const [mode, setMode] = useState(() => (initialSeed && !isUni ? "study" : reopenMode(saved, availableModeIds) ?? (isUni ? "university" : "study")));
   const wide = useMediaQuery("(min-width: 1280px)");
   const [railOpen, setRailOpen] = useState(() => safeStorage()?.getItem(COACH_RAIL_KEY) !== "0");
   const [historyOpen, setHistoryOpen] = useState(false);
   const examSubjects = isUni ? [] : fieldSubjects(p.field, p.foreignLanguage);
   const [examOptions, setExamOptions] = useState(() => ({
     subject: (p.weak?.[0] && examSubjects.includes(p.weak[0].s) ? p.weak[0].s : examSubjects[0]) || "Mathematics",
-    language: "km",
+    // Default the paper to the student's current app language rather than always Khmer, so onboarding
+    // in English doesn't silently hand back a Khmer paper. They can still switch it in the selector.
+    language: lang === "km" ? "km" : "en",
   }));
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(() => initialSeed?.text || "");
   const [attachments, setAttachments] = useState([]);
   const [loadingId, setLoadingId] = useState(null); // the chat a reply is being written into (one at a time)
   const [uploading, setUploading] = useState(false);
+  // Clear the seed as soon as the Coach has taken it, so navigating back later starts from a blank box.
+  useEffect(() => { if (initialSeed) onConsumeSeed?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // A public deployment runs with ALLOW_WRITES=false, where /api/ingest is a 403.
   // Ask once, so the library upload is hidden rather than failing when tapped.
   // Photos are a query, not a write, and stay available either way.
@@ -7570,6 +7804,15 @@ const STRINGS = {
     heroMessage: "One small step today keeps the streak alive — here's what's next for you.",
     recommendedNextLesson: "Recommended next lesson", lessonWord: "lesson", xpPerCorrect: "XP per correct answer", startLesson: "Start lesson",
     toLevel: "XP to Level", targetsWeakest: "targets your weakest topic",
+    askTheCoach: "Ask the AI coach", practiceComingSoonCoach: "Practice for this subject is coming soon — your AI coach can help you with it now.",
+    coachSeedLocked: "I'm studying {subject} ({topic}) for the BAC II exam. Practice questions for this subject aren't in the app yet — can you teach me this topic and give me a few practice questions to try?",
+    coachSeedSubject: "I'm studying {subject} for the BAC II exam. Practice questions for this subject aren't in the app yet — can you help me study it and give me some practice questions to try?",
+    practiceComingSoonShort: "In-app practice coming soon",
+    whatsMoving: "What's moving your score", whatsMovingDesc: "The specific topics raising and lowering your readiness estimate right now.",
+    biggestDrags: "Focus here first", yourStrengths: "Your strengths", yourNextStep: "Your next step",
+    allTopicsStrong: "Every topic you've practiced is at Proficient or above — strong work.",
+    buildStrengthsHint: "Keep practicing to build a topic up to strength.",
+    diagBridgeNote: "Practice for {subjects} is coming soon. Until then, your AI coach can help you study these now.",
     exploreSharpen: "Sharpen your weak subjects", exploreBrowseMajors: "Browse majors & entrance prep", exploreStats: "Your full stats & analytics",
     exploreBrowsePast: "Official past exam papers by year",
     comingSoon: "Coming soon",
@@ -7583,6 +7826,7 @@ const STRINGS = {
     // Practice
     practiceTitle: "Practice & mock exams",
     practiceDesc: "Pick a subject. Every exercise is auto-corrected with an explanation and the formula to use, and you can mark each one Pending, In progress, or Completed.",
+    resumePractice: "Resume where you left off", browsePractice: "Browse practice",
     focusArea: "Focus area", exercisesAutoGraded: "exercises · auto-graded", completedWord: "completed",
     allSubjects: "All subjects", allChapters: "All chapters", chooseChapterDesc: "Choose a chapter to see its exercises.", exercisesWord: "exercises", reviewWord: "Review", solveWord: "Solve",
     formulaQuizHeading: "Formula quiz — start here", formulaQuizHint: "Short questions on this lesson's formulas. Get comfortable with them first, then move on to the practice problems below.", practiceProblemsHeading: "Practice problems",
@@ -7602,6 +7846,8 @@ const STRINGS = {
     setCompleteClean: "You got every question right on the first try.",
     setCompleteRetriedOne: "1 question needed another try — and you got it right in the end.",
     setCompleteRetriedMany: "{n} questions needed another try — and you got them all right in the end.",
+    solvedWord: "solved", takeQuizNext: "Take the Master Quiz", quizUnlockedNote: "The Master Quiz for this chapter is unlocked.",
+    stepPractice: "Practice", masterQuizShort: "Master Quiz", chapterPathNote: "Work through each step. Passing the Master Quiz opens the next chapter.",
     // Universities
     universitiesTitle: "University & scholarship prep",
     universitiesDesc: "Tap a university to see its majors, admissions info and match score.",
@@ -7613,6 +7859,10 @@ const STRINGS = {
     estimatedRange: "estimated range:", knowledgeMastery: "Knowledge mastery", syllabusCoverage: "Syllabus coverage",
     studyConsistency: "Study consistency", completionSpeed: "Completion speed",
     estimateNotGuarantee: "Estimate, not a guarantee.", liftingWillMove1: "Lifting", liftingWillMove2: "will move this the most.",
+    readinessWhat: "This estimates how close you are to exam-ready, from the questions you've practiced so far — it moves as you practice.",
+    readinessEvidence: "Based on {assessed} of {total} topics practiced so far.",
+    readinessEvidenceNone: "Practice a few questions to start building this estimate.",
+    examReadyMeans: "“Exam Ready” means consistently scoring 90% or higher on a topic.",
     weeklyStudyHours: "Weekly study hours", thisWeek: "this week", ofWord: "of",
     leaderboard: "Leaderboard", allTimeWord: "All-time", youWord: "you", youreRanked: "You're ranked",
     aiLearningAnalytics: "AI Learning Analytics", liveWord: "Live",
@@ -7687,10 +7937,9 @@ const STRINGS = {
     coverageWord: "Coverage", requirementsWord: "Requirements",
     unscoredChecklistNote: "These are listed as-is — we don't have your grades or test scores yet, so we can't check them off for you.",
     createAccountTitle: "Create your account", createAccountDesc: "A few details so your AI coach and study plan fit you.",
-    signupSocialDesc: "Create your account with Google or Facebook: one tap, no password to remember.",
+    signupSocialDesc: "Create your account with Google: one tap, no password to remember.",
     signupSocialHint: "We only read your name (and email, if you share it). We never post anything.",
     signupUnavailable: "Sign-up isn't available right now. Please try again later.",
-    signupWithFacebook: "Sign up with Facebook", signinWithFacebook: "Sign in with Facebook",
     errSocial: "That sign-in could not be verified. Please try again.",
     fullNameLabel: "Full name", emailLabel: "Email", passwordLabel: "Password", ageLabel: "Age", gradeLevelLabel: "Grade level",
     grade11: "Grade 11", grade12: "Grade 12 (BAC II)", targetGradeLabel: "Target grade", gradeWord: "Grade",
@@ -7831,6 +8080,15 @@ const STRINGS = {
     heroMessage: "ជំហានតូចមួយថ្ងៃនេះជួយរក្សានិន្នាការឲ្យបន្ត។ នេះជាអ្វីដែលបន្ទាប់សម្រាប់អ្នក។",
     recommendedNextLesson: "មេរៀនបន្ទាប់ដែលបានណែនាំ", lessonWord: "មេរៀន", xpPerCorrect: "XP ក្នុងមួយចម្លើយត្រឹមត្រូវ", startLesson: "ចាប់ផ្តើមមេរៀន",
     toLevel: "XP ទៅកម្រិត", targetsWeakest: "ផ្តោតលើប្រធានបទខ្សោយបំផុតរបស់អ្នក",
+    askTheCoach: "សួរគ្រូបង្វឹក AI", practiceComingSoonCoach: "ការអនុវត្តសម្រាប់មុខវិជ្ជានេះនឹងមកដល់ឆាប់ៗ — គ្រូបង្វឹក AI របស់អ្នកអាចជួយអ្នកបានឥឡូវនេះ។",
+    coachSeedLocked: "ខ្ញុំកំពុងសិក្សា {subject} ({topic}) សម្រាប់ការប្រឡងបាក់ឌុប។ សំណួរអនុវត្តសម្រាប់មុខវិជ្ជានេះមិនទាន់មាននៅក្នុងកម្មវិធីនៅឡើយ — តើអ្នកអាចបង្រៀនខ្ញុំអំពីប្រធានបទនេះ និងផ្តល់សំណួរអនុវត្តពីរបីដើម្បីសាកល្បងបានទេ?",
+    coachSeedSubject: "ខ្ញុំកំពុងសិក្សា {subject} សម្រាប់ការប្រឡងបាក់ឌុប។ សំណួរអនុវត្តសម្រាប់មុខវិជ្ជានេះមិនទាន់មាននៅក្នុងកម្មវិធីនៅឡើយ — តើអ្នកអាចជួយខ្ញុំសិក្សាវា និងផ្តល់សំណួរអនុវត្តខ្លះដើម្បីសាកល្បងបានទេ?",
+    practiceComingSoonShort: "ការអនុវត្តក្នុងកម្មវិធីនឹងមកដល់ឆាប់ៗ",
+    whatsMoving: "អ្វីកំពុងផ្លាស់ប្តូរពិន្ទុរបស់អ្នក", whatsMovingDesc: "ប្រធានបទជាក់លាក់ដែលបង្កើន និងបន្ថយការប៉ាន់ស្មានភាពត្រៀមខ្លួនរបស់អ្នកឥឡូវនេះ។",
+    biggestDrags: "ផ្តោតលើទីនេះមុនគេ", yourStrengths: "ចំណុចខ្លាំងរបស់អ្នក", yourNextStep: "ជំហានបន្ទាប់របស់អ្នក",
+    allTopicsStrong: "គ្រប់ប្រធានបទដែលអ្នកបានអនុវត្តគឺនៅកម្រិតជំនាញ ឬខ្ពស់ជាង — ល្អណាស់។",
+    buildStrengthsHint: "បន្តអនុវត្តដើម្បីបង្កើនប្រធានបទឱ្យក្លាយជាចំណុចខ្លាំង។",
+    diagBridgeNote: "ការអនុវត្តសម្រាប់ {subjects} នឹងមកដល់ឆាប់ៗ។ មុនពេលនោះ គ្រូបង្វឹក AI របស់អ្នកអាចជួយអ្នកសិក្សាមុខវិជ្ជាទាំងនេះបានឥឡូវនេះ។",
     exploreSharpen: "ពង្រឹងមុខវិជ្ជាខ្សោយរបស់អ្នក", exploreBrowseMajors: "រកមើលជំនាញ និងការត្រៀមប្រឡងចូល", exploreStats: "ស្ថិតិ និងការវិភាគពេញលេញរបស់អ្នក",
     exploreBrowsePast: "ក្រដាសប្រឡងផ្លូវការតាមឆ្នាំ",
     comingSoon: "មកដល់ឆាប់ៗនេះ",
@@ -7844,6 +8102,7 @@ const STRINGS = {
     // Practice
     practiceTitle: "លំហាត់អនុវត្ត និងតេស្តសាកល្បង",
     practiceDesc: "ជ្រើសរើសមុខវិជ្ជាមួយ។ លំហាត់នីមួយៗត្រូវបានកែដោយស្វ័យប្រវត្តិជាមួយការពន្យល់ និងរូបមន្តត្រូវប្រើ ហើយអ្នកអាចសម្គាល់វាថា កំពុងរង់ចាំ កំពុងធ្វើ ឬបានបញ្ចប់។",
+    resumePractice: "បន្តពីកន្លែងដែលអ្នកបានឈប់", browsePractice: "រកមើលលំហាត់",
     focusArea: "ផ្នែកត្រូវផ្តោត", exercisesAutoGraded: "លំហាត់ · ដាក់ពិន្ទុស្វ័យប្រវត្តិ", completedWord: "បានបញ្ចប់",
     allSubjects: "មុខវិជ្ជាទាំងអស់", allChapters: "ជំពូកទាំងអស់", chooseChapterDesc: "ជ្រើសរើសជំពូកមួយ ដើម្បីមើលលំហាត់របស់វា។", exercisesWord: "លំហាត់", reviewWord: "ពិនិត្យឡើងវិញ", solveWord: "ដោះស្រាយ",
     formulaQuizHeading: "កម្រងសំណួររូបមន្ត — ចាប់ផ្តើមពីទីនេះ", formulaQuizHint: "សំណួរខ្លីៗអំពីរូបមន្តនៃមេរៀននេះ។ ហាត់ឱ្យចេះច្បាស់សិន រួចទើបបន្តទៅលំហាត់អនុវត្តខាងក្រោម។", practiceProblemsHeading: "លំហាត់អនុវត្ត",
@@ -7863,6 +8122,8 @@ const STRINGS = {
     setCompleteClean: "អ្នកឆ្លើយត្រូវគ្រប់សំណួរតាំងពីលើកដំបូង។",
     setCompleteRetriedOne: "មាន 1 សំណួរដែលត្រូវសាកល្បងម្តងទៀត — ហើយទីបំផុតអ្នកឆ្លើយត្រូវ។",
     setCompleteRetriedMany: "មាន {n} សំណួរដែលត្រូវសាកល្បងម្តងទៀត — ហើយទីបំផុតអ្នកឆ្លើយត្រូវទាំងអស់។",
+    solvedWord: "បានដោះស្រាយ", takeQuizNext: "ធ្វើតេស្តជំពូក", quizUnlockedNote: "តេស្តជំពូកសម្រាប់ជំពូកនេះត្រូវបានបើកហើយ។",
+    stepPractice: "លំហាត់", masterQuizShort: "តេស្តជំពូក", chapterPathNote: "ធ្វើតាមជំហាននីមួយៗ។ ការប្រឡងជាប់តេស្តជំពូក នឹងបើកជំពូកបន្ទាប់។",
     // Universities
     universitiesTitle: "ការត្រៀមប្រឡងចូលសាកលវិទ្យាល័យ និងអាហារូបករណ៍",
     universitiesDesc: "ចុចលើសាកលវិទ្យាល័យមួយ ដើម្បីមើលជំនាញ ព័ត៌មានចូលរៀន និងពិន្ទុភាពសមស្រប។",
@@ -7874,6 +8135,10 @@ const STRINGS = {
     estimatedRange: "ជួរប៉ាន់ស្មាន៖", knowledgeMastery: "ចំណេះដឹងស្ទាត់ជំនាញ", syllabusCoverage: "ការគ្របដណ្តប់កម្មវិធីសិក្សា",
     studyConsistency: "ភាពទៀងទាត់ក្នុងការសិក្សា", completionSpeed: "ល្បឿននៃការបញ្ចប់",
     estimateNotGuarantee: "ជាការប៉ាន់ស្មាន មិនមែនការធានា។", liftingWillMove1: "ការលើកកម្ពស់", liftingWillMove2: "នឹងផ្លាស់ប្តូរនេះច្រើនបំផុត។",
+    readinessWhat: "នេះប៉ាន់ស្មានថាអ្នកជិតត្រៀមរួចប្រឡងកម្រិតណា ដោយផ្អែកលើសំណួរដែលអ្នកបានអនុវត្តរហូតមកដល់ពេលនេះ — វាផ្លាស់ប្តូរនៅពេលអ្នកអនុវត្ត។",
+    readinessEvidence: "ផ្អែកលើ {assessed} ក្នុងចំណោម {total} ប្រធានបទ ដែលបានអនុវត្តរហូតមកដល់ពេលនេះ។",
+    readinessEvidenceNone: "អនុវត្តសំណួរពីរបីដើម្បីចាប់ផ្តើមបង្កើតការប៉ាន់ស្មាននេះ។",
+    examReadyMeans: "“ត្រៀមរួចប្រឡង” មានន័យថាទទួលបានពិន្ទុ ៩០% ឬខ្ពស់ជាងនេះជាប់លាប់លើប្រធានបទមួយ។",
     weeklyStudyHours: "ម៉ោងសិក្សាប្រចាំសប្តាហ៍", thisWeek: "សប្តាហ៍នេះ", ofWord: "នៃ",
     leaderboard: "តារាងអ្នកនាំមុខ", allTimeWord: "គ្រប់ពេល", youWord: "អ្នក", youreRanked: "អ្នកនៅចំណាត់ថ្នាក់",
     aiLearningAnalytics: "ការវិភាគការសិក្សាដោយ AI", liveWord: "កំពុងធ្វើការ",
@@ -7936,10 +8201,9 @@ const STRINGS = {
     uniProgressDesc: "សកម្មភាពសិក្សារបស់អ្នកនៅលើ Bondus។",
     uniProgressComingSoon: "ការវិភាគលម្អិតអំពីវគ្គសិក្សា និងកម្រងសំណួរនឹងមកដល់ឆាប់ៗនេះ។",
     createAccountTitle: "បង្កើតគណនីរបស់អ្នក", createAccountDesc: "ព័ត៌មានមួយចំនួនដើម្បីឲ្យគ្រូបង្វឹក AI និងផែនការសិក្សាសមស្របនឹងអ្នក។",
-    signupSocialDesc: "បង្កើតគណនីរបស់អ្នកជាមួយ Google ឬ Facebook៖ ចុចមួយដង មិនបាច់ចាំពាក្យសម្ងាត់។",
+    signupSocialDesc: "បង្កើតគណនីរបស់អ្នកជាមួយ Google៖ ចុចមួយដង មិនបាច់ចាំពាក្យសម្ងាត់។",
     signupSocialHint: "យើងអានតែឈ្មោះរបស់អ្នក (និងអ៊ីមែល ប្រសិនបើអ្នកចែករំលែក)។ យើងមិនបង្ហោះអ្វីទាំងអស់។",
     signupUnavailable: "ការចុះឈ្មោះមិនទាន់អាចប្រើបាននៅពេលនេះទេ។ សូមព្យាយាមម្តងទៀតនៅពេលក្រោយ។",
-    signupWithFacebook: "ចុះឈ្មោះជាមួយ Facebook", signinWithFacebook: "ចូលជាមួយ Facebook",
     errSocial: "មិនអាចផ្ទៀងផ្ទាត់ការចូលនេះបានទេ។ សូមព្យាយាមម្តងទៀត។",
     fullNameLabel: "ឈ្មោះពេញ", emailLabel: "អ៊ីមែល", passwordLabel: "ពាក្យសម្ងាត់", ageLabel: "អាយុ", gradeLevelLabel: "កម្រិតថ្នាក់",
     grade11: "ថ្នាក់ទី១១", grade12: "ថ្នាក់ទី១២ (បាក់ឌុប)", targetGradeLabel: "និទ្ទេសគោលដៅ", gradeWord: "និទ្ទេស",
@@ -8109,10 +8373,19 @@ export default function App() {
   const [practice, setPractice] = useState(saved?.practice ?? {}); // { [exId]: { status, result, at, subject, topic, xpAwarded } }
   const [uniPractice, setUniPractice] = useState(saved?.uniPractice ?? {}); // same shape as practice, university-track quiz attempts (exercise ids prefixed "uni:" so they never collide with practice's ids)
   const [uniPracticeTarget, setUniPracticeTarget] = useState(null); // course id to deep-link straight into when the Hub links to a specific course — consumed once by UniversityPractice
+  const [coachSeed, setCoachSeed] = useState(null); // { text, subject } to open the coach with a question pre-filled (e.g. a locked subject's "Ask the AI coach") — consumed once by Coach
+  // { subject, chapter?, exId? } to open BAC Practice straight at a chapter/question when the dashboard links to specific work
+  // (recommended lesson, today's exercise, a weak subject). No target = tapping the Practice tab = the Math hub, not an auto-dive.
+  const [bacPracticeTarget, setBacPracticeTarget] = useState(null);
   const [plan, setPlan] = useState(saved?.plan ?? []);
   const [bonusXp, setBonusXp] = useState(saved?.bonusXp ?? 0);
   const [chapterQuiz, setChapterQuiz] = useState(saved?.chapterQuiz ?? {}); // browser-only: Master Quiz results { [subject]: { [chapterKey]: result } } (chapterProgress.js)
   const [serverChapters, setServerChapters] = useState(null); // server mode, GET /chapters: { pass, master, quizSize, subjects } -- null until it has answered
+  // Formula Mastery: a separate learning system from the chapter path above -- its own server table, its own
+  // threshold, never folded into serverChapters. Server mode only (see FormulaMastery.jsx's header): there is
+  // nowhere to save its own progress without a server, so it is simply not offered without one (SERVER_MODE
+  // checks below, where PracticeSubject decides whether to pass onFormulaMastery to ChapterList at all).
+  const [serverFormulaMastery, setServerFormulaMastery] = useState(null); // GET /formula-mastery: { master, quizSize, subjects } -- null until it has answered
   const [rewards, setRewards] = useState(() => (saved?.rewards ? sanitizeRewards(saved.rewards) : emptyRewards())); // treasure-box rewards: { claimedSets, owned, outfit } — see rewards/rewardLogic.js
   const [justRegistered, setJustRegistered] = useState(false); // true right after a fresh account is ready; shows SetupFlow once before the real dashboard, then clears itself
   const [leaderboard, setLeaderboard] = useState(null); // GET /leaderboard: { entries, you } — null until fetched; the card renders nothing until then
@@ -8131,7 +8404,10 @@ export default function App() {
   const saverRef = useRef(null);
   const queueRef = useRef(null);
   const chaptersRun = useRef(0);                      // which GET /chapters is the latest, so a slow old answer cannot overwrite a newer one
+  const formulaMasteryRun = useRef(0);                // same staleness guard as chaptersRun, for GET /formula-mastery
   const go = (t) => setTab(t);
+  // Open BAC Practice at specific work: pass { subject, chapter?, exId? } to deep-link, or nothing to land on the Math hub.
+  const goPractice = (target = null) => { setBacPracticeTarget(target); go("practice"); };
 
   // Returning user (a profile already existed in localStorage) — briefly greet them, then fade out.
   useEffect(() => {
@@ -8153,6 +8429,7 @@ export default function App() {
     serverUserRef.current = null; planIdMap.current = new Map(); lastSavedRef.current = ""; prevLevelRef.current = null;
     setSummary(null);
     chaptersRun.current += 1; setServerChapters(null); setChapterQuiz({});
+    formulaMasteryRun.current += 1; setServerFormulaMastery(null);
     setProfile(null); setPendingReg(null); setResumeReg(null); setShowDiagnostic(false); setRetaking(false);
     setTopicMastery({}); setUniTopicMastery({}); setPractice({}); setUniPractice({}); setPlan([]); setBonusXp(0); setRewards(emptyRewards()); setLeaderboard(null); setTab("dashboard");
   };
@@ -8218,8 +8495,6 @@ export default function App() {
     }
   };
   const handleGoogleAuth = (credential) => handleSocialAuth(() => api.loginWithGoogle(credential));
-  // "Continue with Facebook": the same, with the access token Facebook's login pop-up returned.
-  const handleFacebookAuth = (accessToken) => handleSocialAuth(() => api.loginWithFacebook(accessToken));
   // After "Forgot password": the reset already stored a fresh login, so just load the account.
   const handleSignedIn = async () => {
     try { await loadAccount(); setShowWelcomeBack(true); return true; }
@@ -8372,8 +8647,16 @@ export default function App() {
     return starterQuestions({ pool: subjects.flatMap((subject) => getExercises(subject, "en")).filter(isWarmupQuestion), seed });
   }, [warmupEligible, warmupUserKey, warmupToday, profile?.field, profile?.foreignLanguage]);
   // How the flame stood when the day's warm-up began: the first answer already counts as studying, so the live flame
-  // moves under the screen, which keeps showing the dormant one until the last answer.
-  const warmupBefore = useMemo(() => ({ flame, streak: liveStreak }), [warmupUserKey, warmupToday]); // eslint-disable-line react-hooks/exhaustive-deps
+  // moves under the screen, which keeps showing the dormant one until the last answer. Deliberately NOT re-keyed on
+  // every change to flame/liveStreak (that would defeat the freeze and flip the flame mid-gate) -- but it must still
+  // pick up the server's real numbers the moment they arrive. Before GET /me/summary resolves, flame/liveStreak fall
+  // back to the browser-only estimate (often "cold"/0, especially on a device with no local answer history), and
+  // warmupToday's string value usually does not change when summary finishes loading (same calendar day, just now
+  // confirmed by the server instead of guessed from the client clock) -- so without `hasSummary` here, a student
+  // returning after a gap could see the warm-up's "Day N" reset to 1 even when the server's real streak is still
+  // alive and dormant, because the snapshot was taken from the pre-load placeholder and never refreshed.
+  const hasSummary = Boolean(summary);
+  const warmupBefore = useMemo(() => ({ flame, streak: liveStreak }), [warmupUserKey, warmupToday, hasSummary]); // eslint-disable-line react-hooks/exhaustive-deps
   const warmupSaved = useMemo(() => (warmupUserKey ? loadWarmup(safeStorage(), warmupUserKey, warmupToday) : null), [warmupUserKey, warmupToday]);
   const warmupNow = warmupMem && warmupMem.userKey === warmupUserKey && warmupMem.state.day === warmupToday ? warmupMem.state : warmupSaved;
   const warmupGate = needsWarmup({
@@ -8481,6 +8764,31 @@ export default function App() {
       return { ok: false, code: err?.code, retryAfter: err?.retryAfter };
     }
   };
+
+  // ── Formula Mastery's own chapter state (FormulaMastery.jsx, formulaMasteryFlow.js) -- server mode only: there is
+  // nowhere to save it without a server, so PracticeSubject never even offers it when !SERVER_MODE. Otherwise the
+  // same fetch-after-sign-in, never-blocks, stale-response-guarded pattern as loadChapters/chapterProgressFor. ──
+  const loadFormulaMastery = () => {
+    if (!SERVER_MODE) return;
+    const run = ++formulaMasteryRun.current;
+    api.getFormulaMastery().then((res) => { if (run === formulaMasteryRun.current) setServerFormulaMastery(res); }).catch(() => {});
+  };
+  const formulaMasteryFor = (subject) => (SERVER_MODE ? serverFormulaMastery?.subjects?.[subject] ?? null : null);
+  // A finished Formula Mastery check. Always server-graded (see this file's header for why there is no offline
+  // fallback here, unlike submitChapterQuiz above). Resolves to { ok: true, result } or { ok: false, code, retryAfter }.
+  const submitFormulaMasteryQuiz = async ({ subject, chapter, attemptId, answers, timeSec }) => {
+    if (!SERVER_MODE) return { ok: false, code: "api_disabled" };
+    try {
+      const res = await api.submitFormulaMasteryQuiz(formulaMasteryQuizPayload({ subject, chapter, attemptId, answers, timeSec }));
+      setServerFormulaMastery((cur) => (cur ? { ...cur, subjects: { ...cur.subjects, [subject]: res.subject } } : cur));
+      if (!serverFormulaMastery) loadFormulaMastery();
+      applySummary(res.summary);
+      return { ok: true, result: res.result };
+    } catch (err) {
+      if (err?.code === "chapter_locked") loadFormulaMastery(); // our picture of the path was out of date: take the server's
+      return { ok: false, code: err?.code, retryAfter: err?.retryAfter };
+    }
+  };
   // Are a subject's full past papers locked until its chapters are passed? Unknown progress never locks (see above).
   // The owner opened the papers to everyone (Nov 2026): while LOCK_PAPERS is false nothing is locked. Set it back to true to
   // restore the chapter lock; the lock UI and its rules below are unchanged.
@@ -8514,6 +8822,7 @@ export default function App() {
     setTab(me.user.educationLevel === "university" ? "universityHub" : "dashboard");
     queueRef.current.flush(); // anything left unsent from last time
     loadChapters();
+    loadFormulaMastery();
     return me.user;
   };
   // Restore the saved login when the page opens (or retry after the server could not be reached).
@@ -8552,6 +8861,7 @@ export default function App() {
       const [sm, pl] = await Promise.all([api.getSummary(), planBusy.current === 0 ? api.getPlan(dateKey()) : Promise.resolve(null)]);
       applySummary(sm, { announce: false });
       loadChapters();
+      loadFormulaMastery();
       if (pl) { const day = pl.date ?? dateKey(); setPlan((arr) => [...arr.filter((x) => x.date !== day), ...(pl.tasks ?? []).map(taskFromServer)]); }
     } catch { /* offline: keep what is on screen */ }
   };
@@ -8737,9 +9047,9 @@ export default function App() {
   if (pendingReg && !showDiagnostic) return <>{noticeToast}<AssessmentChoice reg={pendingReg} dark={dark} setDark={setDark} onStart={() => setShowDiagnostic(true)} onSkip={handleSkipDiagnostic} onBack={handleBackToPreferences} lang={lang} setLang={setLang} /></>;
   if (pendingReg) return <>{noticeToast}<Diagnostic reg={pendingReg} dark={dark} onComplete={handleDiagnosticComplete} lang={lang} /></>;
   if (!profile && entry === "welcome") return <Welcome dark={dark} setDark={setDark} lang={lang} setLang={setLang} onLogin={() => setEntry("login")} onCreate={() => setEntry("create")} />;
-  if (!profile && entry === "login") return <>{noticeToast}<Login dark={dark} setDark={setDark} onBack={() => setEntry("welcome")} onLogin={handleLogin} onGoogleAuth={handleGoogleAuth} onFacebookAuth={handleFacebookAuth} onCreateInstead={() => setEntry("create")} onForgot={() => setEntry("forgot")} lang={lang} setLang={setLang} /></>;
+  if (!profile && entry === "login") return <>{noticeToast}<Login dark={dark} setDark={setDark} onBack={() => setEntry("welcome")} onLogin={handleLogin} onGoogleAuth={handleGoogleAuth} onCreateInstead={() => setEntry("create")} onForgot={() => setEntry("forgot")} lang={lang} setLang={setLang} /></>;
   if (!profile && entry === "forgot" && SERVER_MODE) return <>{noticeToast}<ForgotPassword dark={dark} setDark={setDark} onBack={() => setEntry("login")} onSignedIn={handleSignedIn} lang={lang} setLang={setLang} /></>;
-  if (!profile) return <>{noticeToast}<Register key={resumeReg?._key ?? "register"} onComplete={handleRegister} onGoogleAuth={handleGoogleAuth} onFacebookAuth={handleFacebookAuth} dark={dark} setDark={setDark} initialForm={resumeReg?.form} initialStep={resumeReg?.step} onBack={() => setEntry("welcome")} lang={lang} setLang={setLang} /></>;
+  if (!profile) return <>{noticeToast}<Register key={resumeReg?._key ?? "register"} onComplete={handleRegister} onGoogleAuth={handleGoogleAuth} dark={dark} setDark={setDark} initialForm={resumeReg?.form} initialStep={resumeReg?.step} onBack={() => setEntry("welcome")} lang={lang} setLang={setLang} /></>;
   if (retaking) return <RewardsContext.Provider value={rewardsApi}><Diagnostic reg={profile} dark={dark} onComplete={handleLaterDiagnosticComplete} lang={lang} /></RewardsContext.Provider>;
   if (justRegistered) return <SetupFlow p={p} dark={dark} lang={lang} onDone={() => setJustRegistered(false)} />;
   // Once a day, before the dashboard. It brings its own theme wrapper and the flame's gradient, like the toast above.
@@ -8764,10 +9074,12 @@ export default function App() {
   // On a phone the same items go in a bottom bar (the main pages) and a More sheet (the rest); see mobileNav.js.
   const mobileNav = splitMobileNav(navItems);
   const view = {
-    dashboard: <Dashboard p={p} go={go} practice={practice} mastery={topicMastery} chapterProgress={chapterProgressFor} bonusXp={bonusXp} lang={lang} />,
+    dashboard: <Dashboard p={p} go={go} goPractice={goPractice} askCoach={(seed) => { setCoachSeed(seed); go("coach"); }} practice={practice} mastery={topicMastery} chapterProgress={chapterProgressFor} bonusXp={bonusXp} lang={lang} />,
     browse: <Browse p={p} lang={lang} exam={exam} tr={tr} paperGate={paperGate} onGoPractice={() => go("practice")} />,
     schoolReport: <SchoolReportPage report={exam.report()} lang={lang} tr={tr} onLoadSample={exam.loadSample} onClearSample={exam.clearSample} />,
-    practice: <Practice p={p} practice={practice} onAnswer={handleAnswer} onOpen={handleOpen} lang={lang} chapterProgress={chapterProgressFor} mastery={topicMastery} onSubmitQuiz={submitChapterQuiz} />,
+    practice: <Practice p={p} practice={practice} onAnswer={handleAnswer} onOpen={handleOpen} lang={lang} chapterProgress={chapterProgressFor} mastery={topicMastery} onSubmitQuiz={submitChapterQuiz}
+      formulaMastery={formulaMasteryFor} onSubmitFormulaMastery={submitFormulaMasteryQuiz} errorText={(code, retryAfter) => apiErrorText(lang, code, retryAfter)} askCoach={(seed) => { setCoachSeed(seed); go("coach"); }}
+      initialTarget={bacPracticeTarget} onConsumeTarget={() => setBacPracticeTarget(null)} />,
     exercises: <Exercises api={api} lang={lang} tr={tr} />,
     adminStats: isAdmin(profile) ? <AdminStats api={api} lang={lang} tr={tr} /> : null,
     adminExercises: isAdmin(profile) ? <AdminExercises api={api} lang={lang} tr={tr} /> : null,
@@ -8782,8 +9094,8 @@ export default function App() {
       onSaveDetails={handleSaveDetails} onChangePassword={handleChangePassword}
       onRequestResetCode={handleRequestResetCode} onConfirmResetCode={handleConfirmResetCode}
       onDeleteAccount={handleDeleteAccount} />,
-    coach: <Coach p={p} lang={lang} userKey={userKeyOf(profile)} onUpgrade={() => go("super")} />,
-    progress: isUniProfile ? <UniversityProgress p={p} lang={lang} leaderboard={leaderboard} /> : <Progress p={p} practice={practice} bonusXp={bonusXp} lang={lang} weeklyStudyHours={weeklyStudyHours} leaderboard={leaderboard} />,
+    coach: <Coach p={p} lang={lang} userKey={userKeyOf(profile)} onUpgrade={() => go("super")} initialSeed={coachSeed} onConsumeSeed={() => setCoachSeed(null)} />,
+    progress: isUniProfile ? <UniversityProgress p={p} lang={lang} leaderboard={leaderboard} /> : <Progress p={p} practice={practice} bonusXp={bonusXp} lang={lang} weeklyStudyHours={weeklyStudyHours} leaderboard={leaderboard} askCoach={(seed) => { setCoachSeed(seed); go("coach"); }} onPractice={() => go("practice")} />,
     universityHub: <UniversityHub p={p} go={go} onPracticeCourse={(courseId) => { setUniPracticeTarget(courseId); go("uniPractice"); }} lang={lang} />,
     explore: <UniversityExplore p={p} go={go} lang={lang} />,
     scholarships: <Scholarships p={p} lang={lang} />,

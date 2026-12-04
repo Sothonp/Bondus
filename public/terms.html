@@ -6,14 +6,16 @@
 <title>Terms of Service | Bondus</title>
 <meta name="description" content="The rules for using Bondus, the study app for Cambodian Grade 12 students." />
 <style>
-  :root { --bg: #ffffff; --ink: #1c2330; --muted: #5b6475; --line: #e3e7ee; --link: #1d5fd1; --card: #f6f8fb; }
+  :root { --bg: #ffffff; --ink: #1A1B3A; --muted: #4F5069; --line: #E7E6EF; --link: #403FB0; --card: #ECECFB; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #0f141c; --ink: #e8ecf3; --muted: #9aa5b8; --line: #263041; --link: #7fb0ff; --card: #161d29; }
+    :root { --bg: #0C0D1E; --ink: #F2EFE6; --muted: #9A9BB6; --line: #2A2C49; --link: #8a89f5; --card: #16224A; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Khmer", sans-serif; }
   main { max-width: 720px; margin: 0 auto; padding: 32px 16px 64px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; text-decoration: none; color: var(--ink); margin-bottom: 24px; }
+  .brand:hover { color: var(--link); }
+  .brand svg { flex: none; color: var(--muted); }
   .brand img { width: 40px; height: 40px; object-fit: contain; }
   h1 { font-size: 28px; line-height: 1.25; margin: 0 0 4px; }
   h2 { font-size: 19px; margin: 32px 0 8px; }
@@ -26,7 +28,7 @@
 </head>
 <body>
 <main>
-  <a class="brand" href="/"><img src="/logos/Bondus_mascout_nobg.png" alt="" />Bondus</a>
+  <a class="brand" href="/" aria-label="Back to Bondus"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7" /></svg><img src="/logos/Bondus_mascout_nobg.png" alt="" />Bondus</a>
 
   <h1>Terms of Service</h1>
   <p class="meta">Last updated: 27 October 2026</p>

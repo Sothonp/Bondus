@@ -6,14 +6,16 @@
 <title>Privacy Policy | Bondus</title>
 <meta name="description" content="What Bondus collects about students, why, who else sees it, and how to ask us to delete it." />
 <style>
-  :root { --bg: #ffffff; --ink: #1c2330; --muted: #5b6475; --line: #e3e7ee; --link: #1d5fd1; --card: #f6f8fb; }
+  :root { --bg: #ffffff; --ink: #1A1B3A; --muted: #4F5069; --line: #E7E6EF; --link: #403FB0; --card: #ECECFB; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #0f141c; --ink: #e8ecf3; --muted: #9aa5b8; --line: #263041; --link: #7fb0ff; --card: #161d29; }
+    :root { --bg: #0C0D1E; --ink: #F2EFE6; --muted: #9A9BB6; --line: #2A2C49; --link: #8a89f5; --card: #16224A; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Khmer", sans-serif; }
   main { max-width: 720px; margin: 0 auto; padding: 32px 16px 64px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; text-decoration: none; color: var(--ink); margin-bottom: 24px; }
+  .brand:hover { color: var(--link); }
+  .brand svg { flex: none; color: var(--muted); }
   .brand img { width: 40px; height: 40px; object-fit: contain; }
   h1 { font-size: 28px; line-height: 1.25; margin: 0 0 4px; }
   h2 { font-size: 19px; margin: 32px 0 8px; }
@@ -30,7 +32,7 @@
 </head>
 <body>
 <main>
-  <a class="brand" href="/"><img src="/logos/Bondus_mascout_nobg.png" alt="" />Bondus</a>
+  <a class="brand" href="/" aria-label="Back to Bondus"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7" /></svg><img src="/logos/Bondus_mascout_nobg.png" alt="" />Bondus</a>
 
   <h1>Privacy Policy</h1>
   <p class="meta">Last updated: 10 November 2026</p>
@@ -49,7 +51,7 @@
 
   <h2>1. What we collect</h2>
   <table>
-    <tr><th>Your account</th><td>Your name, email address, and a password (stored scrambled, so we cannot read it). Older accounts may also have a phone number. If you sign in with Google, we receive your name, email address and Google account ID from Google. We never see your Google password and we get no access to your Gmail, Drive or any other Google data. If you continue with Facebook, we receive your name, your Facebook account ID and, if Facebook shares it, your email address; we never see your Facebook password and get no access to your posts, friends or messages. New accounts are created with Google or Facebook only.</td></tr>
+    <tr><th>Your account</th><td>Your name, email address, and a password (stored scrambled, so we cannot read it). Older accounts may also have a phone number. If you sign in with Google, we receive your name, email address and Google account ID from Google. We never see your Google password and we get no access to your Gmail, Drive or any other Google data. New accounts are created with Google only. (Bondus previously also offered "Continue with Facebook"; that option has been removed, but accounts created with it before the removal may still keep the Facebook account ID collected at the time.)</td></tr>
     <tr><th>Your study profile</th><td>The things you tell us while setting up: your track (Science or Social Science), foreign language, grade, education level, age, target grade and university, exam year, daily study time, and subjects you want to improve.</td></tr>
     <tr><th>Your progress</th><td>Practice answers, diagnostic test results, points (XP), level, daily streak, your daily to-do list, the app state we save so you can continue on another device, and the date you last opened the app.</td></tr>
     <tr><th>Things you send</th><td>Photos or files you upload for an exercise, and questions you type or photos you send to the AI coach.</td></tr>
@@ -72,7 +74,6 @@
     <li><strong>Vercel</strong>: serves the website.</li>
     <li><strong>Resend</strong>: sends our emails.</li>
     <li><strong>Google</strong>: provides "Sign in with Google".</li>
-    <li><strong>Facebook (Meta)</strong>: provides "Continue with Facebook".</li>
     <li><strong>AI providers</strong>: when you use the AI coach, the question you type, and any photo you send, is passed to an AI service (currently Groq and Google Gemini, with others as backups) so it can write the answer. Do not put private information in your questions or photos.</li>
   </ul>
   <p>We do not sell your data and we do not share it with advertisers. We may disclose data if the law requires it.</p>
@@ -84,7 +85,7 @@
   <p>We send a password reset code when you ask for one. If you have not opened the app for a few days, we may also send a friendly reminder email (at most three per absence). Every reminder has an unsubscribe link, and one click stops them.</p>
 
   <h2>6. Browser storage</h2>
-  <p>Bondus keeps a sign-in token and your settings (such as language and dark mode) in your browser so you stay signed in. The Google and Facebook sign-in buttons may set their own cookies. We do not use advertising cookies.</p>
+  <p>Bondus keeps a sign-in token and your settings (such as language and dark mode) in your browser so you stay signed in. The Google sign-in button may set its own cookies. We do not use advertising cookies.</p>
 
   <h2>7. How long we keep it</h2>
   <p>We keep your data while your account exists. You can permanently delete your own account at any time from inside the app (Profile &rarr; Delete account) — this deletes your profile, progress, uploads, payment history and sign-in tokens straight away, on every device, and cannot be undone. Backups made by our database provider are overwritten as they expire.</p>

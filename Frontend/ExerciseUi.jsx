@@ -23,16 +23,18 @@ export function ExerciseCard({ exercise, subject, lang, tr, onOpen, onEdit, onDe
   const hasFiles = pdfs + images > 0;
   const chip = { background: "var(--bg-soft)", color: "var(--ink)" };
   return (
-    <div className="eai-card eai-tile p-5 flex flex-col" data-testid="exercise-card">
+    <div className="eai-card eai-tile p-5 flex flex-col min-w-0" data-testid="exercise-card">
       <div className="flex items-start justify-between gap-2">
         <SubjectIcon subject={subject} tile />
         {onDelete && (
           <button onClick={onDelete} aria-label={tr("deleteWord")} title={tr("deleteWord")} className="eai-focus eai-muted hover:text-[var(--ember)]"><X size={18} /></button>
         )}
       </div>
-      <h3 className={`eai-display font-bold mt-3 ${kmc(lang)}`}>{exercise.title || tr("exUntitled")}</h3>
-      <p className={`text-sm mt-2 ${kmc(lang)}`}><span className="eai-muted">{tr("exTeacherLabel")}:</span> <span className="font-semibold">{exercise.teacherName}</span></p>
-      <p className={`text-sm mt-0.5 ${kmc(lang)}`}><span className="eai-muted">{tr("exSchoolLabel")}:</span> <span className="font-semibold">{exercise.schoolName}</span></p>
+      {/* Titles and school/teacher names are teacher-entered, so a long unbroken string (a run-on title, a URL) must wrap
+          inside the card rather than push the grid wider than the viewport. overflowWrap:anywhere forces the break. */}
+      <h3 className={`eai-display font-bold mt-3 break-words ${kmc(lang)}`} style={{ overflowWrap: "anywhere" }}>{exercise.title || tr("exUntitled")}</h3>
+      <p className={`text-sm mt-2 break-words ${kmc(lang)}`} style={{ overflowWrap: "anywhere" }}><span className="eai-muted">{tr("exTeacherLabel")}:</span> <span className="font-semibold">{exercise.teacherName}</span></p>
+      <p className={`text-sm mt-0.5 break-words ${kmc(lang)}`} style={{ overflowWrap: "anywhere" }}><span className="eai-muted">{tr("exSchoolLabel")}:</span> <span className="font-semibold">{exercise.schoolName}</span></p>
       <div className="flex flex-wrap items-center gap-2 mt-3">
         {pdfs > 0 && <span className={`text-xs font-semibold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${kmc(lang)}`} style={chip}><FileText size={12} /> {tr("exFilePdf")}</span>}
         {images > 0 && (

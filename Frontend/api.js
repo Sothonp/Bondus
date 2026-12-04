@@ -123,9 +123,6 @@ export function createApi({ baseUrl = "", fetchImpl, storage = browserStorage() 
     // The credential is the ID token Google's own button hands back client-side -- the backend
     // verifies it, so this needs no password either way.
     loginWithGoogle: (credential) => send("POST", "/auth/google", { credential }, { auth: false }).then(remember),
-    // The access token Facebook's own login pop-up hands back -- the backend checks it with Facebook (and that it was issued to
-    // this app), so this needs no password either.
-    loginWithFacebook: (accessToken) => send("POST", "/auth/facebook", { accessToken }, { auth: false }).then(remember),
     logout: async () => { try { await send("POST", "/logout"); } catch { /* the session is going away either way */ } setToken(null); },
     getMe: () => get("/me"),
     patchMe: (fields) => send("PATCH", "/me", fields),
@@ -154,6 +151,11 @@ export function createApi({ baseUrl = "", fetchImpl, storage = browserStorage() 
     // the chapter path: every chapter's state for this student, and a Master Quiz to be graded by the server
     getChapters: () => get("/chapters"),
     submitChapterQuiz: (quiz) => send("POST", "/chapter-quizzes", quiz),
+
+    // Formula Mastery: a separate learning system from the chapter path above (its own threshold, its own
+    // table on the server) — every chapter's state for this student, and a mastery check to be graded.
+    getFormulaMastery: () => get("/formula-mastery"),
+    submitFormulaMasteryQuiz: (quiz) => send("POST", "/formula-mastery-quizzes", quiz),
 
     // the daily limit on AI questions (Free 5, VIP Bondus 60, Super Bondus 150): where the student stands, and counting one
     // question under an id made for it. Out of questions answers 402 `ai_limit_reached` with the usage in the error's body.

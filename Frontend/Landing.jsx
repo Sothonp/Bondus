@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Award, Bell, Brain, Check, ChevronDown, ClipboardCheck, Facebook, Flame, GraduationCap, Languages, Mail,
-  Music2, Search, Send, Target, TrendingUp, Youtube,
+  Award, Bell, Brain, Check, ChevronDown, ClipboardCheck, Facebook, Flame, GraduationCap, Languages, Mail, Menu,
+  Music2, Search, Send, Target, TrendingUp, X, Youtube,
 } from "lucide-react";
 import { RomdoulBlossom, RomdoulCluster } from "./Romdoul.jsx";
 import { landingText, fillLanding } from "./landingStrings.js";
@@ -56,9 +56,9 @@ export function scrollToSection(id) {
 
 /* A link to a section of this page: a real #anchor (so it can be copied or opened in a new tab) that scrolls smoothly in place
    instead of changing the address. */
-function SectionLink({ id, className, children }) {
+function SectionLink({ id, className, children, onClick }) {
   return (
-    <a href={`#${id}`} className={className} onClick={(e) => { e.preventDefault(); scrollToSection(id); }}>{children}</a>
+    <a href={`#${id}`} className={className} onClick={(e) => { e.preventDefault(); scrollToSection(id); onClick?.(); }}>{children}</a>
   );
 }
 
@@ -91,7 +91,9 @@ export function LandingNav({ lang, brand, controls, onLogin }) {
   const km = lang === "km";
   const [stuck, setStuck] = useState(false);
   const [active, setActive] = useState("");
+  const [mobileOpen, setMobileOpen] = useState(false);
   const text = (k) => landingText(lang, k);
+  const sections = [["features", "navFeatures"], ["how", "navHow"], ["faq", "navFaq"]];
 
   useEffect(() => {
     const on = () => setStuck(window.scrollY > 8);
@@ -111,23 +113,48 @@ export function LandingNav({ lang, brand, controls, onLogin }) {
     return () => io.disconnect();
   }, []);
 
+  // The dropdown only exists below 900px (where .eai-lpnav-links itself is hidden), so if a resize or
+  // rotation carries the viewport past that breakpoint while it's open, close it rather than leave an
+  // orphaned panel floating under a bar that now has its own inline links.
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const mq = window.matchMedia?.("(min-width:900px)");
+    const onEscape = (e) => { if (e.key === "Escape") setMobileOpen(false); };
+    const onResize = () => { if (mq?.matches) setMobileOpen(false); };
+    window.addEventListener("keydown", onEscape);
+    mq?.addEventListener?.("change", onResize);
+    return () => { window.removeEventListener("keydown", onEscape); mq?.removeEventListener?.("change", onResize); };
+  }, [mobileOpen]);
+
   return (
     <header className={`eai-lpnav ${stuck ? "is-stuck" : ""}`}>
       <div className="eai-lpnav-in">
         <a href="#top" className="eai-lpnav-brand eai-focus" aria-label={text("navHome")}
-          onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }}>
+          onClick={(e) => { e.preventDefault(); setMobileOpen(false); window.scrollTo({ top: 0, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }}>
           {brand}
         </a>
         <nav className="eai-lpnav-links" aria-label={text("navLabel")}>
-          {[["features", "navFeatures"], ["how", "navHow"], ["faq", "navFaq"]].map(([id, key]) => (
+          {sections.map(([id, key]) => (
             <SectionLink key={id} id={id} className={`eai-lpnav-link eai-focus ${active === id ? "is-active" : ""} ${km ? "eai-km" : ""}`}>{text(key)}</SectionLink>
           ))}
         </nav>
         <div className="eai-lpnav-right">
+          <button type="button" className="eai-lpnav-toggle eai-focus" aria-label={text(mobileOpen ? "navClose" : "navMenu")}
+            aria-expanded={mobileOpen} aria-controls="eai-lpnav-mobile" onClick={() => setMobileOpen((v) => !v)}>
+            {mobileOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
+          </button>
           <button type="button" onClick={onLogin} className={`eai-lpnav-login eai-focus ${km ? "eai-km" : ""}`}>{text("navLogin")}</button>
           {controls}
         </div>
       </div>
+      {mobileOpen && (
+        <nav id="eai-lpnav-mobile" className="eai-lpnav-mobile" aria-label={text("navLabel")}>
+          {sections.map(([id, key]) => (
+            <SectionLink key={id} id={id} onClick={() => setMobileOpen(false)}
+              className={`eai-lpnav-mobilelink eai-focus ${active === id ? "is-active" : ""} ${km ? "eai-km" : ""}`}>{text(key)}</SectionLink>
+          ))}
+        </nav>
+      )}
     </header>
   );
 }
@@ -271,7 +298,7 @@ function PreviewSection({ lang, universities, onCreate, createLabel }) {
           <p className={`eai-lpsub ${km ? "eai-km" : ""}`}>{text("previewSub")}</p>
         </Reveal>
 
-        <Reveal className="eai-lpprev" delay={80}>
+        <Reveal className="eai-lpprev" delay={60}>
           <div className="eai-lpprev-side">
             <div className="eai-lp-tabs" role="tablist" aria-label={text("previewTabs")} onKeyDown={onKey}>
               {TABS.map(({ id, icon: Icon, title, desc }) => (
@@ -329,7 +356,7 @@ function FeaturesSection({ lang }) {
         </Reveal>
         <ul className="eai-lpfeat">
           {FEATURES.map(({ icon: Icon, acc, title, body }, i) => (
-            <Reveal as="li" key={title} className="eai-lpfeat-card" delay={(i % 3) * 90} style={{ "--acc": acc }}>
+            <Reveal as="li" key={title} className="eai-lpfeat-card" delay={(i % 3) * 60} style={{ "--acc": acc }}>
               <span className="eai-lpfeat-tile"><Icon size={22} aria-hidden="true" /></span>
               <h3 className={km ? "eai-km" : ""}>{text(title)}</h3>
               <p className={km ? "eai-km" : ""}>{text(body)}</p>
@@ -383,8 +410,8 @@ function StatsBanner({ lang, questionCount }) {
         {questions > 0 && (
           <Reveal className="eai-lpstat"><b><CountUp to={questions} lang={lang} /></b><span className={km ? "eai-km" : ""}>{text("statQuestions")}</span></Reveal>
         )}
-        <Reveal className="eai-lpstat" delay={90}><b className={km ? "eai-km" : ""}>{text("statGradeValue")}</b><span className={km ? "eai-km" : ""}>{text("statGradeLabel")}</span></Reveal>
-        <Reveal className="eai-lpstat" delay={180}><b>{text("statAiValue")}</b><span className={km ? "eai-km" : ""}>{text("statAiLabel")}</span></Reveal>
+        <Reveal className="eai-lpstat" delay={60}><b className={km ? "eai-km" : ""}>{text("statGradeValue")}</b><span className={km ? "eai-km" : ""}>{text("statGradeLabel")}</span></Reveal>
+        <Reveal className="eai-lpstat" delay={120}><b>{text("statAiValue")}</b><span className={km ? "eai-km" : ""}>{text("statAiLabel")}</span></Reveal>
       </div>
     </section>
   );
@@ -405,7 +432,7 @@ function HowSection({ lang, onCreate, createLabel }) {
         </Reveal>
         <ol className="eai-lphow">
           {[1, 2, 3].map((n) => (
-            <Reveal as="li" key={n} className="eai-lphow-step" delay={(n - 1) * 120}>
+            <Reveal as="li" key={n} className="eai-lphow-step" delay={(n - 1) * 80}>
               <span className="eai-lphow-num" aria-hidden="true">{km ? toKhmerDigits(n) : n}</span>
               <span className={`eai-lphow-label ${km ? "eai-km" : ""}`}>{fillLanding(text("howStepLabel"), { n: km ? toKhmerDigits(n) : n })}</span>
               <h3 className={km ? "eai-km" : ""}>{text(`howStep${n}`)}</h3>
@@ -435,7 +462,7 @@ function FaqSection({ lang }) {
           <h2 className={`eai-lph2 ${km ? "eai-km" : ""}`}>{text("faqTitle")}</h2>
           <p className={`eai-lpsub ${km ? "eai-km" : ""}`}>{text("faqSub")}</p>
         </Reveal>
-        <Reveal className="eai-lpfaq" delay={80}>
+        <Reveal className="eai-lpfaq" delay={60}>
           {[1, 2, 3, 4, 5].map((n) => {
             const isOpen = open === n;
             return (
@@ -473,8 +500,8 @@ function ClosingCta({ lang, onCreate, onLogin, createLabel, loginLabel }) {
         <h2 className={`eai-lph2 ${km ? "eai-km" : ""}`}>{text("ctaTitle")}</h2>
         <p className={`eai-lpsub ${km ? "eai-km" : ""}`}>{text("ctaBody")}</p>
         <div className="eai-lpclose-btns">
-          <button type="button" onClick={onCreate} className={`eai-lp-btn eai-lp-btn-secondary eai-focus ${km ? "eai-km" : ""}`}>{createLabel}</button>
-          <button type="button" onClick={onLogin} className={`eai-lp-btn eai-lp-btn-primary eai-focus ${km ? "eai-km" : ""}`}>{loginLabel}</button>
+          <button type="button" onClick={onCreate} className={`eai-lp-btn eai-lp-btn-primary eai-focus ${km ? "eai-km" : ""}`}>{createLabel}</button>
+          <button type="button" onClick={onLogin} className={`eai-lp-btn eai-lp-btn-secondary eai-focus ${km ? "eai-km" : ""}`}>{loginLabel}</button>
         </div>
       </Reveal>
     </section>
