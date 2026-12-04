@@ -64,7 +64,7 @@ export default function Practice({ p, practice, onAnswer, onOpen, lang = "en", c
         </button>
       )}
 
-      <p className={`text-xs font-bold uppercase tracking-wide eai-muted -mb-1 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "browsePractice")}</p>
+      <p className={`text-xs font-bold uppercase tracking-wide eai-muted -mb-0.1 ${lang === "km" ? "eai-km" : ""}`}>{t(lang, "browsePractice")}</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {/* Open subjects first; locked ones follow. A locked subject has no in-app practice yet, so instead
             of a dead greyed-out tile it stays tappable and routes to the AI coach (seeded with a question
