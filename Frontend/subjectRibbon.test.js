@@ -44,8 +44,8 @@ test("scrollStep moves about three quarters of the visible width, never less tha
 });
 
 /* The endless loop is CSS (STYLES in App.jsx) plus the three copies in SubjectRibbon.jsx. */
-import { readFileSync } from "node:fs";
-const css = (() => { const app = readFileSync(new URL("./App.jsx", import.meta.url), "utf8"); const a = app.indexOf(".eai-ribbon{"); return app.slice(a, app.indexOf("/* ", a + 2000)); })();
+import { readAppSource } from "./appSource.js";
+const css = (() => { const app = readAppSource(); const a = app.indexOf(".eai-ribbon{"); return app.slice(a, app.indexOf("/* ", a + 2000)); })();
 
 test("the belt slides left by one list's width (a third of three lists), forever, and pauses while touched or focused", () => {
   // Breaks if: the loop stutters at its join (the shift is not exactly one list), stops after one pass, or cannot be tapped.

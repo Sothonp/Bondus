@@ -5,7 +5,7 @@
    can touch progress either.
 
    Pure presentation, like FormulaDrill.jsx: the list itself comes from formulaSheet.js, the words from
-   chapterStrings.js, and the caller (PracticeSubject in App.jsx) hands in the chapter's question list. */
+   chapterStrings.js, and the caller (PracticeSubject in pages/Practice.jsx) hands in the chapter's question list. */
 import React from "react";
 import { ChevronLeft, BookOpen } from "lucide-react";
 import { chapterFormulas } from "./formulaSheet.js";

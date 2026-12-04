@@ -64,7 +64,7 @@ export function pickSection(exercises, count = QUESTIONS_PER_SECTION) {
 }
 
 /* The sections of a track's diagnostic: [{ subject, questions }], empty for a track with none. `listFor(subject)` is the
-   subject's whole question list (App.jsx's getExercises). */
+   subject's whole question list (getExercises in shared/exerciseBank.js). */
 export function buildSections(field, listFor, count = QUESTIONS_PER_SECTION) {
   return diagnosticSubjects(field)
     .map((subject) => ({ subject, questions: pickSection(listFor(subject), count) }))

@@ -1,14 +1,14 @@
-/* Where the outfit layers attach on the two owls (OwlMascot in App.jsx, StudyOwlScene.jsx). An empty outfit still
+/* Where the outfit layers attach on the two owls (components/OwlMascot.jsx, StudyOwlScene.jsx). An empty outfit still
    renders every mount's <g>, so these pin each mount's exact position in the SVG: back before the feet/body, torso
    between the body and the head group, face between the beak and the headphones, top as the head group's last child.
-   Run with:  node --test Frontend/rewards/owlMounts.test.js   (App.jsx takes a few seconds to load under SSR) */
+   Run with:  node --test Frontend/rewards/owlMounts.test.js   (a few seconds to load under SSR) */
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { startSsr } from "./ssrHarness.js";
 let s, app, hero, ctx;
 before(async () => {
   s = await startSsr();
-  [app, hero, ctx] = await Promise.all(["/Frontend/App.jsx", "/Frontend/StudyOwlScene.jsx", "/Frontend/rewards/RewardsContext.jsx"].map((p) => s.load(p)));
+  [app, hero, ctx] = await Promise.all(["/Frontend/components/OwlMascot.jsx", "/Frontend/StudyOwlScene.jsx", "/Frontend/rewards/RewardsContext.jsx"].map((p) => s.load(p)));
 });
 after(() => s.close());
 const withCtx = (outfit, el) => s.render(s.h(ctx.RewardsContext.Provider, { value: { ...ctx.DEFAULT_REWARDS_API, outfit } }, el));

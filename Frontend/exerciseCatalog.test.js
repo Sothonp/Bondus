@@ -2,12 +2,12 @@
    Run with:  node --test Frontend/exerciseCatalog.test.js */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readAppSource } from "./appSource.js";
 import { buildCatalog, exerciseId, uniExerciseId } from "./exerciseCatalog.js";
 import { RAW_EXERCISES } from "../src/data/bacExercises.js";
 import { UNI_QUIZ_BANK } from "../src/data/universityQuizBank.js";
 
-const app = readFileSync(new URL("./App.jsx", import.meta.url), "utf8");
+const app = readAppSource();
 
 test("ids follow the scheme the app has always used", () => {
   assert.equal(exerciseId("Earth Science", 0), "Earth Science-1");

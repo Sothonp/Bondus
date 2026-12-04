@@ -1,4 +1,4 @@
-/* CSS for the treasure-box rewards and the Wardrobe, appended to App.jsx's STYLES. Every class is prefixed eai-rw-
+/* CSS for the treasure-box rewards and the Wardrobe, appended to the app's STYLES (shared/styles.js) by App.jsx. Every class is prefixed eai-rw-
    (rewardStyles.test.js checks that each one a component uses has a rule here) and colours come from the theme
    variables, so light and dark mode both work. Under prefers-reduced-motion the CSS animations are switched off;
    the framer-motion ones are skipped in the components with useReducedMotion(). */

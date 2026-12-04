@@ -2,7 +2,7 @@
    petals and a bud in the middle that shows a three-way seam, with glossy green leaves. Drawn here from the flower's shape
    (not copied from any picture), so it is ours to use.
 
-   Four pieces, each used for one job (see the Romdoul section in App.jsx's STYLES):
+   Four pieces, each used for one job (see the Romdoul section in shared/styles.js):
      RomdoulCluster  blossoms and leaves, a watermark in the corner of a big card
      RomdoulBlossom  one top-down blossom, a small bullet or section marker
      RomdoulVine     a vertical stem with leaves and tiny blossoms, the chapter-path rail once a chapter is earned

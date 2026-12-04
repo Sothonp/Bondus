@@ -1,5 +1,5 @@
 /* Words for the chapter path: the chapter list and the "why is this locked" sheet, the Master Quiz card, the quiz itself
-   and its result, and the lock on full past papers. English and Khmer. Kept apart from App.jsx's STRINGS, like
+   and its result, and the lock on full past papers. English and Khmer. Kept apart from the STRINGS table in shared/strings.js, like
    WARMUP_STRINGS and CHEER_STRINGS, so this part is one self-contained piece. Placeholders in braces ({name}, {n}, {pass},
    {master}, {solved}, {total}, {best}, {need}, {size}, {correct}, {passed}) are filled in by fillChapter().
    The Khmer lines are first drafts: they should be read by a native speaker before students see them. */

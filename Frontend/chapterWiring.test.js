@@ -4,10 +4,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { readAppSource, readAppFile } from "./appSource.js";
 import { CHAPTER_STRINGS } from "./chapterStrings.js";
 
 const read = (name) => readFileSync(new URL(`./${name}`, import.meta.url), "utf8");
-const app = read("App.jsx");
+const app = readAppSource();
 const list = read("ChapterList.jsx");
 const rules = read("chapterProgress.js");
 const quizUi = read("ChapterQuiz.jsx");
@@ -15,13 +16,15 @@ const lockUi = read("PapersLock.jsx");
 const drillUi = read("FormulaDrill.jsx");
 const sheetUi = read("FormulaSheet.jsx");
 const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-const subject = app.slice(app.indexOf("function PracticeSubject("), app.indexOf("function ExercisePlayer("));
-const browse = app.slice(app.indexOf("function Browse("), app.indexOf("function Exercises("));
+const practicePage = readAppFile("pages/Practice.jsx");
+const subject = practicePage.slice(practicePage.indexOf("function PracticeSubject("));
+const browsePage = readAppFile("pages/Browse.jsx");
+const browse = browsePage.slice(browsePage.indexOf("function Browse("));
 
 test("Practice shows the chapter path and decides the open chapter from the practice record and the quiz results", () => {
-  assert.match(app, /import ChapterList from "\.\/ChapterList\.jsx";/);
-  assert.match(app, /import ChapterQuiz, \{ QuizCard \} from "\.\/ChapterQuiz\.jsx";/);
-  assert.match(app, /import \{ chapterStates, [^}]*\} from "\.\/chapterProgress\.js";/);
+  assert.match(app, /import ChapterList from "\.\.?\/ChapterList\.jsx";/);
+  assert.match(app, /import ChapterQuiz, \{ QuizCard \} from "\.\.?\/ChapterQuiz\.jsx";/);
+  assert.match(app, /import \{ chapterStates, [^}]*\} from "\.\.?\/chapterProgress\.js";/);
   assert.match(subject, /const progress = hasChapters \? \(chapterProgress\?\.\(subject\) \?\? null\) : null;/);
   assert.match(subject, /chapterStates\(fullList, practice, progress\)/);
   assert.match(subject, /<ChapterList rows=\{chapterRows\} labelOf=\{chapterLabel\} lang=\{lang\} localize=\{localizeNum\} onOpen=\{setChapter\} onDrill=\{setDrillChapter\} onFormulaSheet=\{setSheetChapter\}\s*\n\s*onFormulaMastery=\{SERVER_MODE \? setFormulaMasteryChapter : undefined\} \/>/);
@@ -30,8 +33,8 @@ test("Practice shows the chapter path and decides the open chapter from the prac
 test("the chapter list also offers a read-only formula sheet per chapter, with the same no-progress-touched guarantee as the drill", () => {
   // Breaks if: the sheet starts tracking progress, or stops being offered on a locked chapter — it must stay exactly as
   // safe to open as the Formula drill it sits beside.
-  assert.match(app, /import FormulaSheet from "\.\/FormulaSheet\.jsx";/);
-  assert.match(app, /import \{ chapterFormulas \} from "\.\/formulaSheet\.js";/);
+  assert.match(app, /import FormulaSheet from "\.\.?\/FormulaSheet\.jsx";/);
+  assert.match(app, /import \{ chapterFormulas \} from "\.\.?\/formulaSheet\.js";/);
   assert.match(subject, /formulaCount: chapterFormulas\(fullList, r\.key\)\.length,/);
   assert.match(subject, /const \[sheetChapter, setSheetChapter\] = useState\(null\);/);
   assert.match(subject, /if \(sheetChapter\) \{\s*return \(\s*<FormulaSheet chapterName=\{chapterLabel\(sheetChapter\)\} list=\{fullList\} chapterKey=\{sheetChapter\}\s*lang=\{lang\} onExit=\{\(\) => setSheetChapter\(null\)\} \/>/);

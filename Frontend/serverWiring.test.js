@@ -3,10 +3,16 @@
    Run with:  node --test Frontend/serverWiring.test.js */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readAppSource, readAppFile } from "./appSource.js";
 
-const app = readFileSync(new URL("./App.jsx", import.meta.url), "utf8");
-const between = (from, to) => { const a = app.indexOf(from); assert.ok(a >= 0, `missing: ${from}`); return app.slice(a, app.indexOf(to, a)); };
+const app = readAppSource();
+// The text from one marker to the next. Both must exist, in this order, or the test fails (a missing end marker would
+// otherwise silently widen the slice to almost the whole source and let the assertions pass for the wrong reason).
+const between = (from, to) => {
+  const a = app.indexOf(from); assert.ok(a >= 0, `missing: ${from}`);
+  const b = app.indexOf(to, a); assert.ok(b >= 0, `missing (after "${from}"): ${to}`);
+  return app.slice(a, b);
+};
 
 test("the server is used only when VITE_API_URL is set; otherwise the browser-only prototype runs unchanged", () => {
   assert.match(app, /createApi\(\{ baseUrl: import\.meta\.env\.VITE_API_URL \}\)/);
@@ -45,9 +51,9 @@ test("Google sign-in is wired on both Login and Register, and a brand-new accoun
   assert.match(handler, /step: 2, _key: Date\.now\(\)/);
   assert.match(handler, /await loadAccount\(\);/);
 
-  const login = between("function Login(", "function SendingCard(");
+  const login = readAppFile("pages/Login.jsx");
   assert.match(login, /<GoogleSignInButton onCredential=\{handleGoogle\} lang=\{lang\} text="signin_with" \/>/);
-  const register = between("function Register(", "function Dashboard(");
+  const register = readAppFile("pages/Register.jsx");
   assert.match(register, /<GoogleSignInButton onCredential=\{handleGoogle\} lang=\{lang\} text="signup_with" \/>/);
 
   assert.match(app, /<Register key=\{resumeReg\?\._key \?\? "register"\}/);
@@ -55,7 +61,7 @@ test("Google sign-in is wired on both Login and Register, and a brand-new accoun
 
 test("accounts are made with Google: step 1 is just the one button, and the typed-in form is gone from sign-up", () => {
   // With the server, the typed-in name/email/password form is gone from sign-up (the backend refuses it too).
-  const register = between("function Register(", "function Dashboard(");
+  const register = readAppFile("pages/Register.jsx");
   assert.match(register, /const socialOnly = SERVER_MODE;/);
   const step1 = register.slice(register.indexOf("if (step === 1 && socialOnly)"), register.indexOf("// ── University steps 2–4 ──"));
   assert.match(step1, /<GoogleSignInButton onCredential=\{handleGoogle\} lang=\{lang\} text="signup_with" \/>/);
@@ -205,7 +211,7 @@ test("today's exercises come from the open practice subject the student really s
 });
 
 test("the diagnostic is built in sections from diagnosticPlan, not from every question of every subject", () => {
-  assert.match(app, /import \{[^}]*buildSections[^}]*\} from "\.\/diagnosticPlan\.js";/);
+  assert.match(app, /import \{[^}]*buildSections[^}]*\} from "\.\.?\/diagnosticPlan\.js";/);
   const diag = app.slice(app.indexOf("function Diagnostic("), app.indexOf("function DiagnosticResults("));
   assert.match(diag, /buildSections\(reg\.field, \(s\) => getExercises\(s, lang\)\)/);
   assert.match(diag, /locate\(sections, i\)/); // "Section 2 of 4 · Question 5 of 12"

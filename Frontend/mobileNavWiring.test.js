@@ -5,15 +5,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
+import { readAppSource, readAppFile } from "./appSource.js";
 
 const read = (name) => (existsSync(new URL(`./${name}`, import.meta.url)) ? readFileSync(new URL(`./${name}`, import.meta.url), "utf8") : "");
-const app = read("App.jsx");
+const app = readAppSource();
 const nav = read("MobileNav.jsx");
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const defined = (key) => (app.match(new RegExp(`[\\s,{]${key}:`, "g")) || []).length;
 // The app shell is the last function in App.jsx; other components (an accordion) have their own setOpen.
-const shell = app.slice(app.indexOf("export default function App()"));
-const dashboard = app.slice(app.indexOf("function Dashboard("), app.indexOf("/* ════════════════════════ Browse (field-aware)"));
+const shellFile = readAppFile("App.jsx");
+const shell = shellFile.slice(shellFile.indexOf("export default function App()"));
+const dashboardFile = readAppFile("pages/Dashboard.jsx");
+const dashboard = dashboardFile.slice(dashboardFile.indexOf("function Dashboard("));
 
 test("the phone layout lives in MobileNav.jsx and App.jsx uses it with the split navigation", () => {
   assert.match(app, /import \{ MobileTopBar, MobileBottomNav \} from "\.\/MobileNav\.jsx";/);
@@ -105,7 +108,7 @@ test("the hero's buttons are full width and stacked on a phone", () => {
 test("the brand is the 'bondus' wordmark in the sidebar and the phone's top bar, coloured by the theme", () => {
   // Breaks if: the owl-and-text lockup comes back, or the wordmark stops following the theme (it is one white picture used as a mask
   // over var(--ink), so it is dark on light and cream on dark).
-  const app = readFileSync(new URL("./App.jsx", import.meta.url), "utf8");
+  const app = readAppSource();
   assert.match(app, /function BondusWordmark\(\{ height = 28 \}\)/);
   assert.match(app, /<MobileTopBar logo=\{<BondusWordmark height=\{22\} \/>\}/);
   assert.match(app, /<aside[\s\S]{0,600}<BondusWordmark height=\{30\} \/>/);

@@ -3,7 +3,7 @@
    MobileNav.jsx: nothing is imported back from App.jsx.
 
    Colour is never the only signal. Lit has a glow and a bright gradient, dormant is flat with a small ember dot, cold is
-   an outline, and each comes with a text label from useFlameInfo(). The colours are the --streak-* tokens in App.jsx. */
+   an outline, and each comes with a text label from useFlameInfo(). The colours are the --streak-* tokens in shared/styles.js. */
 import React, { useEffect, useRef, useState } from "react";
 import { Flame } from "lucide-react";
 import { flameUrgency, flameLabel, hoursLeftToday } from "./streakFlame.js";

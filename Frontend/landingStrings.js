@@ -1,4 +1,4 @@
-/* The words on the scrolling landing page (Landing.jsx), kept apart from App.jsx's STRINGS table like moreStrings.js so this
+/* The words on the scrolling landing page (Landing.jsx), kept apart from the STRINGS table in shared/strings.js like moreStrings.js so this
    part is one self-contained piece. Every key has both languages and every Khmer line has Khmer letters in it
    (landing.test.js checks it). The Khmer is a first draft in the app's own vocabulary and should be read by a native speaker.
 

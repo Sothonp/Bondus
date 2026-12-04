@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { LANDING_STRINGS, landingText, fillLanding } from "./landingStrings.js";
 import { practiceQuestionStat, socialLinks, contactEmail, toKhmerDigits, formatCount, countProgress } from "./landing.js";
+import { readAppSource, readAppFile } from "./appSource.js";
 
 const KHMER = /[ក-៿]/;
 const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -71,8 +72,8 @@ test("the FAQ numbers match the plans page", () => {
 });
 
 test("Welcome keeps its top fold and adds the sections below it", () => {
-  const app = read("./App.jsx");
-  const welcome = app.slice(app.indexOf("function Welcome("), app.indexOf("function GoogleSignInButton"));
+  const app = readAppSource();
+  const welcome = (() => { const page = readAppFile("pages/Welcome.jsx"); return page.slice(page.indexOf("function Welcome(")); })();
   for (const keep of ["HeroScene", "welcomeHeading", "welcomeBrand", "welcomeSubtitle", "onCreate", "onLogin", "SubjectRibbon"]) assert.ok(welcome.includes(keep), `Welcome lost ${keep}`);
   for (const add of ["<LandingNav", "<ScrollCue", "<LandingBody", "useLandingScroll()", "LANDING_CSS", "PRACTICE_QUESTION_COUNT", "universities={UNIS}"]) assert.ok(welcome.includes(add), `Welcome is missing ${add}`);
   assert.ok(welcome.indexOf("<ScrollCue") < welcome.indexOf("<SubjectRibbon"), "the cue sits above the ribbon");
@@ -81,7 +82,7 @@ test("Welcome keeps its top fold and adds the sections below it", () => {
 });
 
 test("the stat uses the real question bank, never a made-up round number", () => {
-  const app = read("./App.jsx");
+  const app = readAppSource();
   assert.ok(app.includes("const PRACTICE_QUESTION_COUNT = Object.values(RAW_EXERCISES).flat().length"));
   for (const f of ["./Landing.jsx", "./landingStrings.js"]) assert.ok(!/10,000|១០,០០០/.test(read(f)), `${f} claims 10,000`);
 });
@@ -119,11 +120,11 @@ test("the BONDUS Facebook page is built into the footer, and settings can replac
 });
 
 test("the Romdoul flower decorates the landing page (hero corners, section headings, stats, closing) and stays decoration", () => {
-  const land = read("./Landing.jsx"), app = read("./App.jsx"), css = read("./landingStyles.js");
+  const land = read("./Landing.jsx"), app = readAppSource(), css = read("./landingStyles.js");
   assert.ok(land.includes('from "./Romdoul.jsx"'));
   assert.equal((land.match(/<Ornament \/>/g) || []).length, (land.match(/<h2 className=\{`eai-lph2/g) || []).length, "every section heading has the mark");
   assert.ok(land.includes("eai-lpstats-flora") && land.includes("eai-lpclose-flora"));
-  const welcome = app.slice(app.indexOf("function Welcome("), app.indexOf("function GoogleSignInButton"));
+  const welcome = (() => { const page = readAppFile("pages/Welcome.jsx"); return page.slice(page.indexOf("function Welcome(")); })();
   assert.ok(welcome.includes("eai-lp-flora-a") && welcome.includes("eai-lp-flora-b"), "hero corners");
   assert.match(css, /\.theme-dark \.eai-lporn\{ display:none; \}/, "hidden in dark mode like the app's other Romdoul pieces");
   assert.match(read("./Romdoul.jsx"), /aria-hidden/, "the pieces are hidden from screen readers");

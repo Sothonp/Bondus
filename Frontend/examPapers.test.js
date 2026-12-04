@@ -2,7 +2,7 @@
    Run with:  node --test Frontend/examPapers.test.js */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readAppSource } from "./appSource.js";
 import { EXAM_PAPER_PDFS, newestPaperYear } from "./examPapers.js";
 
 test("Browse opens on each track's newest year that really has papers (Science 2025, Social Science 2022)", () => {
@@ -33,6 +33,6 @@ test("with no papers at all, or an unknown track, it falls back to a sensible ye
 });
 
 test("the Browse page starts on that year instead of a fixed one", () => {
-  const app = readFileSync(new URL("./App.jsx", import.meta.url), "utf8");
+  const app = readAppSource();
   assert.match(app, /const \[year, setYear\] = useState\(\(\) => newestPaperYear\(p\.field\)\);/);
 });

@@ -109,7 +109,7 @@ export function validatePasswordChange({ current, next, confirm }) {
 }
 
 /* Every STRINGS key the Profile page uses (the new profile* / password* ones, plus the existing error messages it shows).
-   The wiring test checks each one exists in both the English and the Khmer table in App.jsx. */
+   The wiring test checks each one exists in both the English and the Khmer table in shared/strings.js. */
 export const PROFILE_STRING_KEYS = [
   "profileTitle", "profileDesc", "profileOpen", "profileDetailsHeading", "profileNameLabel", "profileEmailLabel", "profileAgeLabel",
   "profileGoalsHeading", "profileLockedNote", "profileReminderLabel", "profileReminderHint", "profileSave", "profileSaving", "profileSaved",

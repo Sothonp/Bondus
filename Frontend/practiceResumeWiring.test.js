@@ -3,14 +3,17 @@
    Run with:  node --test Frontend/practiceResumeWiring.test.js */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readAppSource } from "./appSource.js";
 
-const app = readFileSync(new URL("./App.jsx", import.meta.url), "utf8");
+const app = readAppSource();
 const count = (re) => (app.match(re) || []).length;
 
 test("App.jsx uses the resume helpers", () => {
-  assert.match(app, /import \{ practiceMemory \} from "\.\/practiceResume\.js";/);
-  assert.match(app, /import \{ setIndexes, nextInSet, nextSetStart, firstOpen \} from "\.\/practiceFlow\.js";/);
+  // The pages import these as "../practiceResume.js" / "../practiceFlow.js", each file only the helpers it uses.
+  assert.match(app, /import \{ practiceMemory \} from "\.\.?\/practiceResume\.js";/);
+  for (const name of ["setIndexes", "nextInSet", "nextSetStart", "firstOpen"]) {
+    assert.match(app, new RegExp(`import \\{[^}]*\\b${name}\\b[^}]*\\} from "\\.\\.?/practiceFlow\\.js";`), `${name} should be imported from practiceFlow.js`);
+  }
 });
 
 test("the question on screen is remembered when shown, and forgotten only once the whole set is finished", () => {

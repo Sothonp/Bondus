@@ -4,7 +4,7 @@
    touched, so there is nothing to lock and nothing to lose by trying.
 
    Pure presentation, like ChapterQuiz.jsx: the draw-and-requeue rules are in formulaDrill.js, the
-   words in chapterStrings.js, and the caller (PracticeSubject in App.jsx) hands in the chapter's
+   words in chapterStrings.js, and the caller (PracticeSubject in pages/Practice.jsx) hands in the chapter's
    question list and every callback. */
 import React, { useEffect, useRef, useState } from "react";
 import { Zap, ChevronLeft, ChevronRight, RotateCcw, Lightbulb, CheckCircle2, XCircle } from "lucide-react";

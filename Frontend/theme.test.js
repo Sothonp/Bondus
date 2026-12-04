@@ -3,7 +3,7 @@
    Run with:  node --test Frontend/theme.test.js */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readAppSource } from "./appSource.js";
 import { THEME_KEY, readThemeChoice, saveThemeChoice, deviceIsDark, isDark, watchDeviceTheme } from "./theme.js";
 
 const memoryStorage = (initial = {}) => {
@@ -81,7 +81,7 @@ test("watching does nothing, and does not throw, where there is no matchMedia", 
 });
 
 test("App.jsx gets its theme from useTheme, not from a plain useState(false)", () => {
-  const app = readFileSync(new URL("./App.jsx", import.meta.url), "utf8");
+  const app = readAppSource();
   assert.match(app, /import \{ useTheme \} from "\.\/theme\.js";/);
   assert.match(app, /const \[dark, setDark\] = useTheme\(\);/);
   assert.doesNotMatch(app, /const \[dark, setDark\] = useState\(/);

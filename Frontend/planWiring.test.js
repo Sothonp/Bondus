@@ -5,10 +5,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { readAppSource, readAppFile } from "./appSource.js";
 import { MORE_STRINGS } from "./moreStrings.js";
 
 const read = (f) => readFileSync(new URL(`./${f}`, import.meta.url), "utf8");
-const app = read("App.jsx");
+const app = readAppSource();
 const ui = read("PlanUi.jsx");
 const between = (text, from, to) => { const a = text.indexOf(from); const b = text.indexOf(to, a + from.length); assert.ok(a >= 0 && b > a, `${from} .. ${to}`); return text.slice(a, b); };
 
@@ -66,7 +67,7 @@ test("an unlimited account sees \"Unlimited\", never a count that is about to lo
 });
 
 test("the plans page marks the student's plan, offers only a better one, and says how to pay", () => {
-  const page = between(app, "function SuperBondus(", "/* ════════════════════════ Shell");
+  const page = (() => { const f = readAppFile("pages/SuperBondus.jsx"); return f.slice(f.indexOf("function SuperBondus(")); })();
   assert.match(page, /const current = live\?\.plan \?\? p\?\.plan \?\? "free";/);
   assert.match(page, /canUpgradeTo\(current, plan\.id\)/);
   assert.match(page, /plan\.id === current/);
@@ -85,7 +86,7 @@ test("the admin Plans page is in the admin menu after Admin, and only an admin g
 test("the admin numbers page leads the admin menu, is read-only, and only an admin gets it", () => {
   assert.match(app, /const ADMIN_NAV = \[\s*\{ id: "adminStats"/);
   assert.match(app, /function AdminStats\(\{ api, lang, tr \}\)/);
-  const page = between(app, "function AdminStats(", "\nconst topicLabel =");
+  const page = (() => { const f = readAppFile("pages/AdminStats.jsx"); return f.slice(f.indexOf("function AdminStats(")); })();
   assert.match(page, /api\.getAdminStats\(\)\.then\(\(res\) => \{ if \(alive\) setStats\(res\)/);
   // plan names come from the same PLAN_NAMES the rest of the admin screens use, not a second translated copy
   assert.match(page, /PLAN_NAMES\[id\]/);
@@ -127,7 +128,7 @@ test("an admin can replace the payment QR, and go back to the original", () => {
 });
 
 test("a student can mark \"I paid\" from the plan screen, with a note and/or a screenshot", () => {
-  const page = between(app, "function SuperBondus(", "/* ════════════════════════ Shell");
+  const page = (() => { const f = readAppFile("pages/SuperBondus.jsx"); return f.slice(f.indexOf("function SuperBondus(")); })();
   // the backend refuses a second claim while one is pending, so the student's latest claim is read before the form shows
   assert.match(page, /api\.getMyPaymentClaim\(\)\.then\(\(res\) => \{ if \(on\) setClaim\(res\.claim\)/);
   assert.match(page, /const submitClaim = async \(\) => \{/);

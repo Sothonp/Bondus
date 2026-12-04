@@ -4,10 +4,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { readAppSource } from "./appSource.js";
 import { MORE_STRINGS } from "./moreStrings.js";
 
 const read = (f) => readFileSync(new URL(`./${f}`, import.meta.url), "utf8");
-const app = read("App.jsx");
+const app = readAppSource();
 const card = read("TodaysExercisesCard.jsx");
 const start = app.indexOf("function Dashboard(");
 const dashboard = app.slice(start, app.indexOf("\nfunction ", start + 10)); // up to the next top-level function

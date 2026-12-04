@@ -2,7 +2,7 @@
    Run with:  node --test Frontend/heroPlane.ssr.test.js   (renders to static markup through Vite, like the other component tests) */
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readAppSource, readAppFile } from "./appSource.js";
 import { startSsr } from "./rewards/ssrHarness.js";
 import { PLANE } from "./heroPlane.js";
 
@@ -56,10 +56,11 @@ test("no bad numbers in the painted markup", () => {
 });
 
 test("in the landing scene the owl sits between the two plane layers, and both layers play the plane's animation", () => {
-  const app = readFileSync(new URL("./App.jsx", import.meta.url), "utf8");
+  const app = readAppSource();
   const b = app.indexOf("<HeroPlaneBack"), owl = app.indexOf("<OwlMascot calm seated"), f = app.indexOf("<HeroPlaneFront");
   assert.ok(b > 0 && owl > b && f > owl, "back, then the owl, then the front");
   assert.ok(app.includes("<HeroPlaneDefs"), "the shared defs are in the scene");
-  const scene = app.slice(app.indexOf("function HeroScene"), app.indexOf("const WORDMARK_RATIO"));
+  const welcome = readAppFile("pages/Welcome.jsx");
+  const scene = welcome.slice(welcome.indexOf("function HeroScene"), welcome.indexOf("function Welcome("));
   assert.equal((scene.match(/<g className="eai-plane">/g) || []).length, 2, "one animated group per layer");
 });

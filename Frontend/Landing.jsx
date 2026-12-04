@@ -8,7 +8,7 @@ import { landingText, fillLanding } from "./landingStrings.js";
 import { NAV_SECTIONS, contactEmail, countProgress, formatCount, practiceQuestionStat, socialLinks, toKhmerDigits } from "./landing.js";
 
 /* Everything on the landing page below the top fold, plus the sticky navigation bar, the "scroll to explore" cue and the footer.
-   The top fold itself (mascot, headline, buttons, subject ribbon) stays in Welcome in App.jsx; this file only adds the parts a
+   The top fold itself (mascot, headline, buttons, subject ribbon) stays in Welcome (pages/Welcome.jsx); this file only adds the parts a
    visitor scrolls into. Styles are the .eai-lp* rules in landingStyles.js; words are in landingStrings.js (Khmer too).
 
    Nothing here is invented: the demo screens are labelled "sample", the practice-question number is the real size of the
@@ -86,7 +86,7 @@ function Ornament() {
 
 /* The bar across the top: the wordmark on the left, section links in the middle (wide screens), the language/theme chips and a
    Log in link on the right. It is see-through over the hero and fades into a blurred, bordered bar once the page scrolls, and the
-   link for the section being read is highlighted. `brand` and `controls` come from Welcome (they use App.jsx's own pieces). */
+   link for the section being read is highlighted. `brand` and `controls` come from Welcome (they use the app's own pieces, see pages/Welcome.jsx). */
 export function LandingNav({ lang, brand, controls, onLogin }) {
   const km = lang === "km";
   const [stuck, setStuck] = useState(false);

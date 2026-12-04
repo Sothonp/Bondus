@@ -7,7 +7,7 @@ import { OutfitLayers } from "./rewards/itemArt.jsx";
    answer lands he has an "aha" moment (lightbulb, happy eyes, arms up), the board is wiped, and the
    next problem starts — four problems in a loop.
 
-   Built the same way as OwlMascot in App.jsx: a hand-rigged SVG (no animation library) driven by one
+   Built the same way as OwlMascot (components/OwlMascot.jsx): a hand-rigged SVG (no animation library) driven by one
    requestAnimationFrame loop and a tiny spring solver. What's different: the owl is seated, so his
    arms are soft curved wings that reach from the shoulders to wherever the hands should be (the
    right hand follows the pencil tip along the squiggle being drawn in the notebook), and the scene
@@ -16,7 +16,7 @@ import { OutfitLayers } from "./rewards/itemArt.jsx";
    "aha" reaction early.
 
    With prefers-reduced-motion the loop never starts: one still frame is drawn instead. The wall and
-   floor colours come from CSS variables on .eai-hero-mascot (see STYLES in App.jsx), so the scene
+   floor colours come from CSS variables on .eai-hero-mascot (see STYLES in shared/styles.js), so the scene
    follows the light / dark theme. */
 
 const OX = 452, OY = 312, OS = 0.7;          // owl origin (desk level, between his feet) and scale
