@@ -9,8 +9,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
+import { readAppSource, readAppFile } from "./appSource.js";
 
-const app = readFileSync(new URL("./App.jsx", import.meta.url), "utf8");
+const app = readAppSource();
 const ui = readFileSync(new URL("./ExerciseUi.jsx", import.meta.url), "utf8");
 const defined = (key) => (app.match(new RegExp(`[\\s,{]${key}:`, "g")) || []).length;
 
@@ -60,7 +61,7 @@ test("the timer and photo-submission modules are gone", () => {
 });
 
 test("registration is student-only: it opens on the account step and has no teacher path", () => {
-  const register = app.slice(app.indexOf("function Register("), app.indexOf("/* ════════════════════════ Dashboard"));
+  const register = readAppFile("pages/Register.jsx");
   assert.match(register, /useState\(initialStep \?\? 1\)/);
   assert.doesNotMatch(register, /accountKind|isTeacher|schoolName|subjectsTaught|step === 0/);
   assert.match(register, /onBack=\{onBack\} lang=\{lang\} setLang=\{isUni \? undefined : setLang\}/);
@@ -75,7 +76,7 @@ test("no part of the app knows about a teacher account any more", () => {
 });
 
 test("the sidebar gives science students an Exercises tab, and admins an Admin tab", () => {
-  assert.match(app, /import \{[^}]*\bEXERCISE_SUBJECTS\b[^}]*\} from "\.\/exercises\.js";/);
+  assert.match(app, /import \{[^}]*\bEXERCISE_SUBJECTS\b[^}]*\} from "\.\.?\/exercises\.js";/); // the pages import it as "../exercises.js"
   assert.match(app, /import \{[^}]*\bcanBrowseExercises\b[^}]*\bisAdmin\b[^}]*\} from "\.\/exercises\.js";|import \{[^}]*\bisAdmin\b[^}]*\bcanBrowseExercises\b[^}]*\} from "\.\/exercises\.js";/);
   assert.match(app, /\{ id: "exercises", label: "Exercises"/);
   assert.match(app, /const ADMIN_NAV = \[[^[]*\{ id: "adminExercises"/);
@@ -90,7 +91,7 @@ test("the admin screen cannot be reached by a non-admin who knows the tab id", (
 });
 
 test("a student browses exercises by subject pills, in a two-column grid of cards with teacher and school", () => {
-  const student = app.slice(app.indexOf("function Exercises("), app.indexOf("function AdminExercises("));
+  const student = readAppFile("pages/Exercises.jsx");
   assert.match(student, /<SubjectPills /);
   assert.match(student, /api\.getExercises\(subjectId\(/);
   assert.match(student, /grid grid-cols-1 sm:grid-cols-2 gap-4/);
@@ -103,7 +104,7 @@ test("a student browses exercises by subject pills, in a two-column grid of card
 });
 
 test("the subject pills are the four subjects, in a scrolling row like the year pills in Browse", () => {
-  const pills = app.slice(app.indexOf("function SubjectPills("), app.indexOf("function AdminExercises("));
+  const pills = readAppFile("components/SubjectPills.jsx");
   assert.match(pills, /EXERCISE_SUBJECTS\.map\(\(s\) =>/);
   assert.match(pills, /flex gap-2 overflow-x-auto pb-1 eai-scroll/);
   assert.match(pills, /subjectLabel\(s, lang\)/);
@@ -130,7 +131,7 @@ test("a PDF is fetched and framed as a blob, because the API's own address canno
 });
 
 test("an admin picks a subject pill, then posts, edits or deletes exercises under it", () => {
-  const admin = app.slice(app.indexOf("function AdminExercises("), app.indexOf("/* ════════════════════════ Practice — interactive exercises"));
+  const admin = readAppFile("pages/AdminExercises.jsx");
   assert.match(admin, /<SubjectPills /);
   assert.match(admin, /api\.getAdminExercises\(subjectId\(/);
   assert.match(admin, /api\.createAdminExercise\(\{ subject: subjectId\(/);

@@ -6,8 +6,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { readAppSource } from "./appSource.js";
 
-const app = readFileSync(new URL("./App.jsx", import.meta.url), "utf8");
+const app = readAppSource();
 const scene = readFileSync(new URL("./StudyOwlScene.jsx", import.meta.url), "utf8");
 
 test("OwlMascot skips a frame when its SVG nodes have detached, before writing to them", () => {

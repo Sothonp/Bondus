@@ -6,7 +6,7 @@
 /* A chapter is Passed at this share (percent) of its Master Quiz: the next chapter opens. The same share of a chapter's
    questions solved in Practice is what unlocks the quiz. */
 export const PASS_PERCENT = 70;
-/* A chapter is Mastered (Grade A) at this share (percent). Matches the "A" line of the grade estimate in App.jsx. */
+/* A chapter is Mastered (Grade A) at this share (percent). Matches the "A" line of the grade estimate (estimateGradeRange in shared/progress.js). */
 export const MASTER_PERCENT = 85;
 /* A Master Quiz is this many different questions of the chapter (all of them when the chapter has fewer). */
 export const QUIZ_SIZE = 10;

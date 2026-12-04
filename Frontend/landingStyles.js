@@ -1,5 +1,5 @@
 /* Styles for the scrolling landing page (Landing.jsx). Rendered inside Welcome only, so they exist only while the landing page is
-   showing. They sit on top of the .eai-lp colour tokens in App.jsx's STYLES (--bg, --card, --ink, --muted, --line, --primary,
+   showing. They sit on top of the .eai-lp colour tokens in STYLES (shared/styles.js) (--bg, --card, --ink, --muted, --line, --primary,
    --lp-link, --lp-hover). Every animation has a prefers-reduced-motion twin at the bottom that shows the finished state at once.
    Newer CSS (color-mix) is always written after a plain fallback line, so an older phone gets a flat colour rather than nothing. */
 export const LANDING_CSS = `

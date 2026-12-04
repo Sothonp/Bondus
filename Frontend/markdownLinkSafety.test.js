@@ -7,9 +7,9 @@
    Run with:  node --test Frontend/markdownLinkSafety.test.js   (no dependencies -- Node's built-in runner) */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readAppSource } from "./appSource.js";
 
-const app = readFileSync(new URL("./App.jsx", import.meta.url), "utf8");
+const app = readAppSource();
 
 // isSafeMarkdownLink itself has no import to run standalone (it is one function among thousands in App.jsx, which
 // has no DOM test harness -- see dailyPlan.test.js and the other App.jsx wiring tests for the same approach), so

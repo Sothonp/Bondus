@@ -3,7 +3,7 @@
    Run with:  node --test Frontend/dailyPlan.test.js   (no dependencies — Node's built-in runner) */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readAppSource } from "./appSource.js";
 import { addTask, toggleTask, removeTask, todaysTasks, remainingSuggestions, MAX_TITLE_LENGTH, MAX_TASKS_PER_DAY, MAX_MINUTES } from "./dailyPlan.js";
 
 const D1 = "2026-10-22", D2 = "2026-10-23";
@@ -80,7 +80,7 @@ test("suggestions already added today are not offered again, but are offered aga
 });
 
 /* ── App.jsx wiring ── */
-const app = readFileSync(new URL("./App.jsx", import.meta.url), "utf8");
+const app = readAppSource();
 const between = (from, to) => app.slice(app.indexOf(from), app.indexOf(to));
 
 test("the Dashboard shows today's exercises, and App no longer has the to-do handlers", () => {

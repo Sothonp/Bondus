@@ -5,13 +5,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { readAppSource } from "./appSource.js";
 import { createApi, ApiError } from "./api.js";
 import { squareCrop, shrinkAvatar, AVATAR_MIN_SIDE } from "./imageUtils.js";
 import { userToProfile } from "./serverMapping.js";
 import { MORE_STRINGS } from "./moreStrings.js";
 
 const read = (name) => readFileSync(new URL(`./${name}`, import.meta.url), "utf8");
-const app = read("App.jsx");
+const app = readAppSource();
 const nav = read("MobileNav.jsx");
 const profileUi = read("ProfileUi.jsx");
 const face = read("Avatar.jsx");

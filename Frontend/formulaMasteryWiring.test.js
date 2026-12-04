@@ -7,19 +7,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { readAppSource, readAppFile } from "./appSource.js";
 import { CHAPTER_STRINGS } from "./chapterStrings.js";
 
 const read = (name) => readFileSync(new URL(`./${name}`, import.meta.url), "utf8");
-const app = read("App.jsx");
+const app = readAppSource();
 const list = read("ChapterList.jsx");
 const fm = read("FormulaMastery.jsx");
 const flow = read("formulaMasteryFlow.js");
 const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-const subject = app.slice(app.indexOf("function PracticeSubject("), app.indexOf("function ExercisePlayer("));
+const practicePage = readAppFile("pages/Practice.jsx");
+const subject = practicePage.slice(practicePage.indexOf("function PracticeSubject("));
 
 test("PracticeSubject imports the Formula Mastery screen and its chapter pool, separately from the ordinary chapter path", () => {
-  assert.match(app, /import FormulaMastery from "\.\/FormulaMastery\.jsx";/);
-  assert.match(app, /import \{ pool as formulaMasteryPool \} from "\.\/formulaMasteryFlow\.js";/);
+  assert.match(app, /import FormulaMastery from "\.\.?\/FormulaMastery\.jsx";/);
+  assert.match(app, /import \{ pool as formulaMasteryPool \} from "\.\.?\/formulaMasteryFlow\.js";/);
 });
 
 test("every chapter row carries its own Formula Mastery count and mastered flag, from the chapter's kind-tagged pool and the server's own state -- never from chapterProgress/chapterStates", () => {

@@ -7,7 +7,7 @@ import { RIBBON_STRINGS, RIBBON_SUBJECTS, scrollState, scrollStep } from "./subj
    exactly one list's width, then starts again, so the loop has no visible join (the extra copies are hidden from screen
    readers and the keyboard). It stops while a finger, the mouse or keyboard focus is on it, so a subject can be tapped. Each
    subject is a button that calls `onSelect` (the landing page uses it to start sign-up). Styles are the .eai-ribbon rules in
-   STYLES in App.jsx.
+   STYLES in shared/styles.js.
 
    For people who ask their device for less motion (prefers-reduced-motion) nothing moves: the extra copies are hidden and
    the strip is the plain sideways-scrolling row it was, with the two arrow buttons. The arrows hide when everything already

@@ -4,11 +4,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { readAppSource } from "./appSource.js";
 import { PROFILE_STRING_KEYS } from "./profileForm.js";
 import { clearHistory, historyKey } from "./coachHistory.js";
 
 const read = (name) => readFileSync(new URL(`./${name}`, import.meta.url), "utf8");
-const app = read("App.jsx");
+const app = readAppSource();
 const ui = read("ProfileUi.jsx");
 
 test("App.jsx imports the page and renders it as the profile tab", () => {

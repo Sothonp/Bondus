@@ -1,7 +1,7 @@
 /* Words that used to be hard-coded English in the screens, so they stayed English when a student switched to Khmer: the
    AI Coach, the Progress tab's analytics tiles, the welcome-back and level-up toasts, the study-abroad filters and reasons,
-   the university plans, and a few labels read out by a screen reader. Kept apart from App.jsx's STRINGS table (like
-   chapterStrings.js and warmupStrings.js) so this part is one self-contained piece. App.jsx's t(lang, key) looks here
+   the university plans, and a few labels read out by a screen reader. Kept apart from the STRINGS table in shared/strings.js (like
+   chapterStrings.js and warmupStrings.js) so this part is one self-contained piece. t(lang, key) in shared/strings.js looks here
    after STRINGS; tf(lang, key, vars) fills the {placeholders}.
 
    Every key has both languages (moreStrings.test.js checks it), and every Khmer line has Khmer letters in it. The Khmer is

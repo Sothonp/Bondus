@@ -6,11 +6,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { readAppSource } from "./appSource.js";
 import { CHEER_STRINGS } from "./mascotCheers.js";
 import { MORE_STRINGS } from "./moreStrings.js";
 
 const read = (name) => readFileSync(new URL(`./${name}`, import.meta.url), "utf8");
-const app = read("App.jsx");
+const app = readAppSource();
 const nav = read("MobileNav.jsx");
 const profileUi = read("ProfileUi.jsx");
 const coachUi = read("CoachHistory.jsx");
@@ -49,7 +50,7 @@ test("every Khmer line in App.jsx's table has Khmer letters in it, apart from th
 });
 
 test("t() looks in the table, then in moreStrings.js, and tf() fills the {placeholders}", () => {
-  assert.match(app, /import \{ moreText, fillText \} from "\.\/moreStrings\.js";/);
+  assert.match(app, /import \{ moreText, fillText \} from "\.\.?\/moreStrings\.js";/); // shared/strings.js imports it as "../moreStrings.js"
   assert.match(app, /const t = \(lang, key\) => STRINGS\[lang\]\?\.\[key\] \?\? STRINGS\.en\[key\] \?\? moreText\(lang, key\) \?\? key;/);
   assert.match(app, /const tf = \(lang, key, vars\) => fillText\(t\(lang, key\), vars\);/);
 });

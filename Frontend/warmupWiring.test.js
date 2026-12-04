@@ -4,9 +4,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { readAppSource } from "./appSource.js";
 
 const read = (name) => readFileSync(new URL(`./${name}`, import.meta.url), "utf8");
-const app = read("App.jsx");
+const app = readAppSource();
 const gate = read("WarmUpGate.jsx");
 const shell = app.slice(app.indexOf("export default function App()"));
 // Everything before the first early return of the shell is where hooks may live.

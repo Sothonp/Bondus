@@ -1,4 +1,4 @@
-/* English and Khmer copy for the treasure-box rewards and the Wardrobe. It lives here, not in App.jsx's STRINGS,
+/* English and Khmer copy for the treasure-box rewards and the Wardrobe. It lives here, not in the app's STRINGS (shared/strings.js),
    because these components can't import App.jsx (it imports them) and a separate module lets a test check that the
    two languages stay in step. The Khmer is a draft that still needs a native speaker's review.
 
@@ -6,7 +6,7 @@
    from vars; numbers are written with Khmer digits when lang is "km", as everywhere else in the app. */
 
 const KHMER_DIGITS = ["០", "១", "២", "៣", "៤", "៥", "៦", "៧", "៨", "៩"];
-// Same behaviour as localizeNum in App.jsx.
+// Same behaviour as localizeNum in shared/labels.js.
 export const localizeDigits = (value, lang) => (lang === "km" ? String(value).replace(/[0-9]/g, (d) => KHMER_DIGITS[d]) : String(value));
 
 export const REWARD_STRINGS = {

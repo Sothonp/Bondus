@@ -1,5 +1,5 @@
 /* Question order inside a practice "set" — shared by the BAC II practice (PracticeSubject) and the
-   university course quizzes (UniversityPracticeCourse) in App.jsx. Pure functions, no React, so the
+   university course quizzes (UniversityPracticeCourse) in pages/UniversityPractice.jsx. Pure functions, no React, so the
    rules can be tested on their own (practiceFlow.test.js).
 
    The rule: go FORWARD through the set. A question answered wrongly is not asked again straight away

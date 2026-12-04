@@ -1,5 +1,5 @@
 /* GeoGebra figures: reading a ```geogebra / ```geogebra-3d block (prompts.py rule 7) and
-   building it in an applet, one command at a time. App.jsx draws the applet; this file
+   building it in an applet, one command at a time. pages/Coach/figures.jsx draws the applet; this file
    holds the logic so it can be tested without a browser (geogebra.test.js). */
 
 export const GGB_SCRIPT = "https://www.geogebra.org/apps/deployggb.js";

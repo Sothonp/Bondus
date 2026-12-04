@@ -1,7 +1,7 @@
 /* The topic score and the percentages. Run with:  node --test Frontend/masteryScore.test.js */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readAppSource } from "./appSource.js";
 import { computeTopicScore, topicScoreOf, percent } from "./masteryScore.js";
 
 const a = (correct, difficulty = "Easy") => ({ correct, difficulty, timeSec: 20, ts: 1 });
@@ -62,7 +62,7 @@ test("percent is a whole number from 0 to 100, and 0 for anything that is not a 
 });
 
 test("the Progress screen reads every topic score through topicScoreOf and bounds the readiness figures", () => {
-  const app = readFileSync(new URL("./App.jsx", import.meta.url), "utf8");
+  const app = readAppSource();
   assert.equal((app.match(/score: topicScoreOf\(rec\)/g) || []).length, 2, "BAC II and university insights");
   assert.doesNotMatch(app, /score: rec\?\.score \?\? null/);
   assert.match(app, /const readiness = \{ overall: percent\(/);

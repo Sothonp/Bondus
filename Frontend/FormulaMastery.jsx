@@ -20,7 +20,7 @@
 
    Pure presentation, like FormulaDrill.jsx and ChapterQuiz.jsx: the staging/remediation rules are in
    formulaMasteryFlow.js, the words in chapterStrings.js, the content in formulaMastery.js/formulaIntros.js,
-   and the caller (PracticeSubject in App.jsx) hands in the subject's full list and the submit/error callbacks
+   and the caller (PracticeSubject in pages/Practice.jsx) hands in the subject's full list and the submit/error callbacks
    — nothing is imported back from it. */
 import React, { useEffect, useRef, useState } from "react";
 import { Award, CheckCircle2, XCircle, ChevronLeft, ChevronRight, Lightbulb, RotateCcw } from "lucide-react";

@@ -4,9 +4,9 @@
    Run with:  node --test Frontend/khmerSpacing.test.js */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readAppSource } from "./appSource.js";
 
-const app = readFileSync(new URL("./App.jsx", import.meta.url), "utf8");
+const app = readAppSource();
 const styles = app.slice(app.indexOf("const STYLES = `"));
 const block = (selector) => {
   const at = styles.indexOf(`${selector}{`);

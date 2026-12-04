@@ -3,9 +3,9 @@
    chapterProgress.test.js. Run with:  node --test Frontend/chapterPathWiring.test.js */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readAppSource } from "./appSource.js";
 
-const app = readFileSync(new URL("./App.jsx", import.meta.url), "utf8");
+const app = readAppSource();
 
 test("the chapter page shows a path strip only for chapter subjects, before the Master Quiz card", () => {
   assert.match(app, /\{hasChapters && chapterRow && \(\(\) => \{/);

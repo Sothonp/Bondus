@@ -4,9 +4,9 @@
    Run with:  node --test Frontend/subjectCardBalanceWiring.test.js */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readAppSource } from "./appSource.js";
 
-const app = readFileSync(new URL("./App.jsx", import.meta.url), "utf8");
+const app = readAppSource();
 
 test("Practice hub subject cards are flex columns with the footer anchored to the bottom", () => {
   // The card button is a flex column.

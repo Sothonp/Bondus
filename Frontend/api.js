@@ -1,7 +1,7 @@
 /* Client for the Bondus backend (Laravel, /api/v1) — the contract is docs/API.md in the bondus-backend project.
 
    createApi({ baseUrl }) returns the whole client. With no baseUrl the client is "disabled" (api.enabled === false) and the
-   app keeps working exactly as the old browser-only prototype; App.jsx passes import.meta.env.VITE_API_URL here, e.g.
+   app keeps working exactly as the old browser-only prototype; shared/config.js passes import.meta.env.VITE_API_URL here, e.g.
    "http://localhost:8001/api/v1" in development or "https://<api-host>/api/v1" in production.
 
    Every failed call throws an ApiError with a stable `code`: the backend's own codes (invalid_credentials, phone_taken,

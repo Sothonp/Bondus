@@ -1,5 +1,5 @@
 /* The ```circuit, ```phet, ```molecule, ```compound, ```anatomy, ```gas and ```magnet figures (logic and limits in
-   visuals.js and gasSim.js). ```thermo is drawn in App.jsx, which owns the GeoGebra figure. */
+   visuals.js and gasSim.js). ```thermo is drawn in pages/Coach/figures.jsx, which owns the GeoGebra figure. */
 import React, { useEffect, useRef, useState } from "react";
 import { falstadUrl, parseCircuit, phetSim, PHET_CREDIT, molecule, MOLECULE_SCRIPT, compound, formulaText, anatomy, parseGas } from "./visuals.js";
 import { createGas, stepGas, readPressure, idealPressure, setTemperature, setWidth, speedHistogram } from "./gasSim.js";

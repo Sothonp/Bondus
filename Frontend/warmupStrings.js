@@ -1,7 +1,7 @@
-/* Words for the daily warm-up screen (WarmUpGate.jsx), English and Khmer. Kept apart from App.jsx's STRINGS, like
+/* Words for the daily warm-up screen (WarmUpGate.jsx), English and Khmer. Kept apart from the STRINGS table in shared/strings.js, like
    CHEER_STRINGS and RIBBON_STRINGS, so the screen is one self-contained piece. {n}, {total} and {c} are filled in by
    fillWarmup(). Questions, answers, explanations and topic names come from the exercise bank in the student's language;
-   the screen's own wording that already exists in App.jsx (Check answer, Explanation ...) is passed in as tr(key).
+   the screen's own wording that already exists in shared/strings.js (Check answer, Explanation ...) is passed in as tr(key).
    The Khmer lines are first drafts: they should be read by a native speaker before students see them. */
 export const WARMUP_STRINGS = {
   en: {

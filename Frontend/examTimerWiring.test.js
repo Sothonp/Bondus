@@ -4,8 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { readAppSource } from "./appSource.js";
 
-const app = readFileSync(new URL("./App.jsx", import.meta.url), "utf8");
+const app = readAppSource();
 const ui = readFileSync(new URL("./ExamSessionUi.jsx", import.meta.url), "utf8");
 
 test("every piece of screen text the timed-attempt screens use exists once in English and once in Khmer", () => {

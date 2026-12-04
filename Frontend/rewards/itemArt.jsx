@@ -1,6 +1,6 @@
 import { ITEM_BY_ID, MOUNTS, SLOTS } from "./catalog.js";
 
-/* The cosmetic items' artwork, drawn as SVG layers that attach to the hand-rigged owl (OwlMascot in App.jsx and
+/* The cosmetic items' artwork, drawn as SVG layers that attach to the hand-rigged owl (OwlMascot in components/OwlMascot.jsx and
    StudyOwlScene.jsx). Everything is in OWL-LOCAL units — origin between the feet, y up is negative — the same space
    both owls draw in, so one drawing fits both and follows the owl's head tilt, dance and jump.
 

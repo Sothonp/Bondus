@@ -3,9 +3,9 @@
    Run with:  node --test Frontend/coachFallback.test.js */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readAppSource } from "./appSource.js";
 
-const app = readFileSync(new URL("./App.jsx", import.meta.url), "utf8");
+const app = readAppSource();
 const ragRequest = app.slice(app.indexOf("async function ragRequest("), app.indexOf("class RagError") > app.indexOf("async function ragRequest(") ? app.indexOf("class RagError") : app.indexOf("async function ragRequest(") + 1800);
 
 test("a 5xx from the AI server counts as unreachable (the built-in coach answers)", () => {

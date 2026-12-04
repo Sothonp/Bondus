@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { readAppSource, readAppFile } from "./appSource.js";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const read = (f) => fs.readFileSync(path.join(dir, f), "utf8");
-const app = read("App.jsx");
+const app = readAppSource();
 const art = read("Romdoul.jsx");
 const chapters = read("ChapterList.jsx");
 
@@ -34,10 +35,12 @@ test("the Romdoul tokens are new ones in the light theme, and the core tokens ar
 });
 
 test("the flowers sit where the plan put them, and corner text leaves room for them", () => {
-  assert.match(app, /import \{ RomdoulCluster, RomdoulBlossom, RomdoulSprig \} from "\.\/Romdoul\.jsx";/);
-  const hero = app.slice(app.indexOf("function WelcomeHeroCard"), app.indexOf("function RecommendedLessonCard"));
+  // Each file imports only the flowers it draws, so check them one by one.
+  for (const name of ["RomdoulCluster", "RomdoulBlossom", "RomdoulSprig"]) assert.match(app, new RegExp(`import \\{[^}]*\\b${name}\\b[^}]*\\} from "\\.\\.?/Romdoul\\.jsx";`), name);
+  const dashboard = readAppFile("pages/Dashboard.jsx");
+  const hero = dashboard.slice(dashboard.indexOf("function WelcomeHeroCard"), dashboard.indexOf("function RecommendedLessonCard"));
   assert.match(hero, /<RomdoulCluster className="eai-romdoul-corner" \/>/);
-  const lesson = app.slice(app.indexOf("function RecommendedLessonCard"), app.indexOf("/* ═", app.indexOf("function RecommendedLessonCard")));
+  const lesson = dashboard.slice(dashboard.indexOf("function RecommendedLessonCard"), dashboard.indexOf("function StreakStat"));
   assert.match(lesson, /<RomdoulCluster className="eai-romdoul-corner" \/>/);
   assert.match(app, /\.theme-light \.eai-hero-greeting\{ padding-inline-end:52px; \}/);
   assert.match(app, /\.theme-light \.eai-lesson-label\{ padding-inline-end:52px; \}/);

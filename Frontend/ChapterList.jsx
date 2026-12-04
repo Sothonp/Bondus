@@ -3,7 +3,7 @@
    dead tap: it opens the sheet, which names the chapter to finish and takes the student there.
 
    Pure presentation, like WarmUpGate.jsx and MobileNav.jsx: the rules are in chapterProgress.js, the words in
-   chapterStrings.js, and App.jsx passes in everything else (nothing is imported back from it).
+   chapterStrings.js, and pages/Practice.jsx passes in everything else (nothing is imported back from it).
 
    Colours reuse the status meanings already in the app: gold for in progress, jade for done, primary for ready to start
    (and for a Master Quiz that is ready to take).

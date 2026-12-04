@@ -3,8 +3,8 @@
    Run with:  node --test Frontend/rewards/appWiring.test.js */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-const app = readFileSync(new URL("../App.jsx", import.meta.url), "utf8");
+import { readAppSource } from "../appSource.js";
+const app = readAppSource();
 
 test("App saves, restores and clears rewards the way it does bonusXp", () => {
   assert.match(app, /localStorage\.setItem\(STORAGE_KEY, JSON\.stringify\(\{[^)]*\brewards\b/);

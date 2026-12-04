@@ -1,10 +1,10 @@
-/* What the owl says to encourage the student (App.jsx: ExercisePlayer's speech bubble beside the owl,
+/* What the owl says to encourage the student (components/PracticePlayer.jsx: ExercisePlayer's speech bubble beside the owl,
    and the "set complete" screen). Duolingo-style: a short, varied line at each moment —
      correct  a right answer              retry      right this time, after an earlier miss
      miss     a wrong answer (gentle)     perfect    whole set done, every question right first time
      resilient whole set done after some retries
    Every line is written as an English / Khmer pair so the two languages cannot drift apart; they are
-   exposed as CHEER_STRINGS ({ en: {key: line}, km: {key: line} }) and spread into STRINGS in App.jsx,
+   exposed as CHEER_STRINGS ({ en: {key: line}, km: {key: line} }) and spread into STRINGS in shared/strings.js,
    so t(lang, key) works as for any other string. Lines for the question screen must stay short (the
    bubble is about 150px wide there) — mascotCheers.test.js enforces the limits. The Khmer has not been
    proofread by a native speaker yet. */

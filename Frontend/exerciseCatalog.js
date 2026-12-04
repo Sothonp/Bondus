@@ -1,7 +1,7 @@
 /* What the backend needs to know about the exercise bank, so it can grade answers itself instead of believing the
    browser (POST /study-events in bondus-backend). Pure — no React, no network — tested in exerciseCatalog.test.js.
 
-   This file also owns the exercise id scheme, and App.jsx builds its ids with the same helpers, so an id the app sends
+   This file also owns the exercise id scheme, and the app builds its ids with the same helpers (shared/exerciseBank.js, pages/UniversityPractice.jsx), so an id the app sends
    is always an id in the catalog. After changing a question bank, regenerate the backend's copy:
      node scripts/export-exercise-catalog.mjs                                                         */
 import { setIndexes } from "./practiceFlow.js";
