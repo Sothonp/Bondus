@@ -1,0 +1,62 @@
+# Deploys the production site to Vercel on every push to main, as a reliable backup for
+# Vercel's native Git integration (which silently stopped creating Production deployments
+# in Dec 2026, leaving a failed build live even after the fix was merged).
+#
+# ── ONE-TIME SETUP (nothing deploys until this is done) ─────────────────────────────
+# 1. Create a Vercel access token: Vercel → Account Settings → Tokens → Create.
+# 2. Get the project + org IDs: in the repo run `npx vercel link` once (it writes
+#    .vercel/project.json with "projectId" and "orgId"), or read them in the Vercel
+#    project's Settings → General.
+# 3. Add three repository secrets (GitHub → Settings → Secrets and variables → Actions → Secrets):
+#       VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID
+# 4. Add one repository variable (same page → Variables tab):
+#       VERCEL_DEPLOY = true          ← the switch that turns this workflow on
+#    Until VERCEL_DEPLOY is "true", the job is skipped (no failed runs while secrets are missing).
+#
+# ── AVOID DOUBLE DEPLOYS ────────────────────────────────────────────────────────────
+# If Vercel's own Git integration is still auto-deploying main, you'd get two Production
+# deploys per push. Once this workflow is confirmed working, either disconnect the Git
+# integration in Vercel (Settings → Git) or set its "Ignored Build Step" to always skip,
+# and let this workflow be the single source of Production deploys.
+
+name: Deploy to Vercel (Production)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:            # lets you trigger a Production deploy by hand from the Actions tab
+
+# Never let two production deploys overlap; a newer push supersedes an in-flight one.
+concurrency:
+  group: vercel-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # The on/off switch: set the VERCEL_DEPLOY repository variable to "true" to enable.
+    if: vars.VERCEL_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      # Pull the project's Production settings/env so the build matches what Vercel would do itself.
+      - name: Pull Vercel environment
+        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+
+      # Build with Vercel (runs `npm run build` for the Vite app AND bundles the api/ functions),
+      # then deploy the prebuilt output straight to Production.
+      - name: Build project
+        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Deploy to Production
+        run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
