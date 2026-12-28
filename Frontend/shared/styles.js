@@ -39,7 +39,7 @@ export const STYLES = `
 .eai-km-root .eai-lp-btn{ line-height:1.6; }
 
 .theme-light{
-  --bg:#FFFFFF; --bg-soft:#F2F1F7; --card:#FFFFFF; --ink:#1A1B3A; --muted:#71728C;
+  --bg:#FFFFFF; --bg-soft:#F2F1F7; --card:#FFFFFF; --ink:#1A1B3A; --muted:#696A84;
   --line:#E7E6EF; --glass-bg:rgba(255,255,255,.55); --glass-line:rgba(255,255,255,.8); --glass-shadow:0 1px 3px rgba(26,27,58,.08), inset 0 1px 0 rgba(255,255,255,.6);
   --primary:#403FB0; --primary-soft:#ECECFB; --gold:#E29A30; --gold-soft:#FBEFD7;
   --ember:#D9543F; --ember-soft:#FAE2DB; --jade:#159A82; --jade-soft:#DBF1EC;
@@ -502,7 +502,7 @@ input.eai-input::placeholder{ color:var(--muted); }
 /* ── Onboarding flow: shared layout, progress, cards, inputs, buttons ── */
 .eai-onboarding.theme-light{
   --bg:#FFFFFF; --card:#FFFFFF; --surface-2:#FFFFFF; --bg-soft:#F3F4F6;
-  --ink:#111827; --muted:#6B7280; --label:#4B5563; --muted-2:#9CA3AF; --line:#E5E7EB;
+  --ink:#111827; --muted:#676873; --label:#4B5563; --muted-2:#9CA3AF; --line:#E5E7EB;
   --input-border:#E5E7EB; --input-border-hover:#D1D5DB; --focus-border:#1D4ED8;
   --primary:#1D4ED8; --primary-hover:#1E40AF; --primary-soft:#EFF6FF; --primary-ring:rgba(29,78,216,.14);
   --gold:#EE9A21; --gold-soft:#FFF0D4; --ember:#DC2626;
